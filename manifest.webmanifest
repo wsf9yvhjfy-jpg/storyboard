@@ -1,0 +1,19 @@
+{
+  "name": "ストーリーボードシート",
+  "short_name": "StoryBoard",
+  "description": "絵コンテのコンタクトシート、カラースクリプト、簡易Vコンテ、After Effects用書き出し",
+  "id": "/storyboard/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "ja",
+  "background_color": "#24272b",
+  "theme_color": "#2e3238",
+  "categories": ["productivity", "graphics"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

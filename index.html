@@ -1,0 +1,2178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ストーリーボードシート v2.3.1 ＋Vコンテ</title>
+<!-- PWA -->
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#2e3238">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="StoryBoard">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+/* ============================================================
+   ストーリーボードシート v2.3.1 ＋Vコンテ
+   A4横のコンタクトシートを作る単体HTMLツール
+   ============================================================ */
+
+:root{
+  --bench:#24272b;        /* 作業台の色 */
+  --bench-hi:#2e3238;
+  --line:#3c4149;
+  --text:#dfe3e8;
+  --text-dim:#8f979f;
+  --aimark:#5f92c0;       /* 絵コンテ用紙のアイマーク青 */
+  --danger:#c8746a;
+}
+
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--bench);
+  color:var(--text);
+  font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
+  font-size:13px;
+  line-height:1.5;
+}
+
+/* ---------- 操作パネル ---------- */
+.bar{
+  position:sticky; top:0; z-index:20;
+  background:var(--bench-hi);
+  border-bottom:1px solid var(--line);
+  padding:10px 16px;
+  display:flex; flex-wrap:wrap; gap:16px 22px; align-items:flex-end;
+}
+.bar h1{
+  font-size:14px; font-weight:600; margin:0; letter-spacing:.04em;
+  display:flex; align-items:baseline; gap:8px; padding-bottom:3px;
+}
+.bar h1 small{font-size:11px;font-weight:400;color:var(--text-dim);}
+
+.grp{display:flex;flex-direction:column;gap:4px;}
+.grp > span{font-size:11px;color:var(--text-dim);}
+.row{display:flex;gap:6px;align-items:center;}
+.grp.off{opacity:.4;pointer-events:none;}
+
+.bar input[type=text],.bar select,.bar input[type=number]{
+  background:#1c1f23; color:var(--text);
+  border:1px solid var(--line); border-radius:3px;
+  padding:5px 7px; font:inherit; font-size:12px;
+}
+.bar input:focus,.bar select:focus,button:focus-visible,
+.capbox textarea:focus-visible,.cell input:focus-visible,
+.cell select:focus-visible,.note:focus-visible{
+  outline:2px solid var(--aimark); outline-offset:1px;
+}
+.bar input[type=number]{width:60px;}
+.bar input[type=color]{
+  width:34px;height:28px;padding:2px;background:#1c1f23;
+  border:1px solid var(--line);border-radius:3px;cursor:pointer;
+}
+input[type=range]{width:120px;accent-color:var(--aimark);}
+
+button{
+  background:#343a41; color:var(--text);
+  border:1px solid var(--line); border-radius:3px;
+  padding:6px 11px; font:inherit; font-size:12px; cursor:pointer;
+}
+button:hover{background:#3d444c;}
+button:disabled{opacity:.45;cursor:default;}
+button.primary{background:var(--aimark);border-color:var(--aimark);color:#10161c;font-weight:600;}
+button.primary:hover:not(:disabled){background:#6fa3d1;}
+button.quiet{background:transparent;}
+label.check{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;color:var(--text);}
+
+.status{
+  padding:7px 16px; font-size:12px; color:var(--text-dim);
+  border-bottom:1px solid var(--line);
+  display:flex; gap:20px; flex-wrap:wrap;
+}
+.status b{color:var(--text);font-weight:600;}
+
+/* ---------- 用紙 ---------- */
+.stack{
+  padding:26px 0 60px;
+  display:flex; flex-direction:column; gap:22px;
+  align-items:center;
+  align-items:safe center;   /* 拡大して画面からあふれても左端が切れないように */
+}
+.page{
+  width:297mm; height:210mm;
+  background:var(--paper); color:var(--ink);
+  box-shadow:0 2px 14px rgba(0,0,0,.45);
+  overflow:hidden; position:relative;
+  display:flex; flex-direction:column;
+}
+.page-head{
+  display:flex; align-items:baseline; justify-content:space-between;
+  border-bottom:.4mm solid var(--rule);
+  padding-bottom:1.5mm; flex:0 0 auto;
+}
+.page-head .left{display:flex;align-items:baseline;gap:4mm;min-width:0;overflow:hidden;}
+.page-head .title{font-size:11pt;font-weight:600;letter-spacing:.02em;white-space:nowrap;}
+.page-head .meta{font-size:8pt;color:var(--ink-dim);white-space:nowrap;}
+.page-head .pnum{font-size:8pt;color:var(--ink-dim);font-variant-numeric:tabular-nums;}
+
+/* 端数の出た行は左詰め */
+.grid{display:flex;flex-wrap:wrap;align-content:flex-start;justify-content:flex-start;}
+.grid.rows{flex-direction:column;flex-wrap:nowrap;}
+.rowwrap{display:flex;flex-direction:column;}
+.rowcells{display:flex;}
+.cell{display:flex;flex-direction:column;position:relative;}
+
+/* 見出し行：カットNo. / ファイル名 / time / 感情% */
+.cellhead{
+  display:flex;align-items:stretch;gap:1.2mm;flex:0 0 auto;
+  font-variant-numeric:tabular-nums;
+}
+.cellhead input,.cellhead select{
+  background:transparent; color:var(--ink); font-family:inherit; font-size:inherit;
+  border:none; border-bottom:.3mm solid var(--rule);
+  padding:0 .5mm; margin:0; min-width:0; border-radius:0;
+}
+.cellhead select{appearance:none;-webkit-appearance:none;text-align:right;cursor:pointer;}
+.cellhead select option{color:#111;background:#fff;}
+.cellhead .cutno{flex:0 0 auto;font-weight:700;letter-spacing:.04em;}
+.cellhead .right{display:flex;align-items:stretch;gap:1.2mm;margin-left:auto;flex:0 0 auto;}
+.cellhead .time{display:flex;align-items:stretch;gap:.4mm;}
+.cellhead .time .plus{align-self:center;color:var(--ink-dim);padding:0 .2mm;}
+.cellhead .sec,.cellhead .frm{text-align:right;}
+.cellhead .fname{
+  color:var(--ink-dim);font-size:6.5pt;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;flex:1 1 auto;align-self:flex-end;
+}
+
+.frame{
+  border:.35mm solid var(--frame-border);
+  overflow:hidden; flex:0 0 auto; position:relative;
+  display:flex;align-items:center;justify-content:center;
+  line-height:0; cursor:grab;
+}
+.frame:active{cursor:grabbing;}
+.frame img{width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none;}
+.frame .del{
+  position:absolute; top:0; right:0; z-index:3;
+  background:rgba(255,255,255,.86); border:none; color:#6b7178;
+  width:16px;height:16px;line-height:1;padding:0;font-size:13px;
+  border-radius:0 0 0 3px; cursor:pointer; opacity:0;
+}
+.cell:hover .frame .del{opacity:1;}
+.frame .del:hover{color:var(--danger);}
+
+/* 説明欄。罫線は外側の箱に1本ずつ実体として置き、中の textarea は透明にする。
+   背景のグラデーションで描くと、印刷時にコマごとに出方が変わってしまう */
+.capbox{
+  width:100%; flex:0 0 auto; overflow:hidden; position:relative;
+  border:.35mm solid var(--box-border); border-top:none;
+  background-color:var(--box-bg);
+}
+.caprule{
+  position:absolute; left:0; right:0;
+  height:.3mm; background:var(--rule); pointer-events:none;
+}
+.capbox textarea{
+  position:relative; z-index:1;
+  width:100%; height:100%; display:block;
+  border:none; padding:0; margin:0; background:transparent;
+  color:var(--ink); font-family:inherit;
+  resize:none; overflow:hidden;
+}
+.capbox textarea::placeholder{color:var(--ink-faint);}
+
+.cell.dragover{outline:2px dashed var(--aimark);outline-offset:2px;}
+
+.graphband{flex:0 0 auto;line-height:0;position:relative;}
+.graphband .note{
+  position:absolute; z-index:2;
+  background:transparent; border:none; padding:0; margin:0;
+  color:var(--ink); font-family:inherit; text-align:center;
+  resize:none; overflow:hidden; border-radius:0;
+}
+.graphband .note::placeholder{color:transparent;}
+.graphband .note:hover{background:rgba(127,127,127,.16);}
+.graphband .note:hover::placeholder{color:var(--ink-faint);}
+
+/* ---------- 空の状態 ---------- */
+.empty{
+  margin:70px auto; max-width:540px; text-align:center; color:var(--text-dim);
+  border:1px dashed var(--line); border-radius:6px; padding:44px 28px;
+}
+.empty strong{display:block;color:var(--text);font-size:15px;margin-bottom:8px;font-weight:600;}
+body.dropping .empty{border-color:var(--aimark);color:var(--text);}
+
+/* ---------- 簡易Vコンテ ---------- */
+.vc{
+  display:none; position:fixed; inset:0; z-index:100;
+  background:#000; color:#e8ecef; flex-direction:column;
+}
+.vc.on{display:flex;}
+.vc-stage{
+  flex:1 1 auto; position:relative; min-height:0;
+  display:flex; align-items:center; justify-content:center;
+}
+.vc-stage img{max-width:100%;max-height:100%;object-fit:contain;display:none;}
+.vc-solid{width:70vw;height:39.4vw;max-height:100%;max-width:100%;display:none;}
+.vc-label{
+  position:absolute; left:20px; top:16px;
+  font-size:13px; letter-spacing:.06em; color:#c8cfd5;
+  background:rgba(0,0,0,.45); padding:4px 10px; border-radius:3px;
+  font-variant-numeric:tabular-nums; pointer-events:none;
+}
+.vc-bar{
+  flex:0 0 auto; display:flex; align-items:center; gap:14px;
+  padding:10px 16px 14px; background:#15181b; border-top:1px solid #2c3238;
+  flex-wrap:wrap;
+}
+.vc-bar button{background:#2a3037;border-color:#3a424a;color:#e8ecef;}
+.vc-bar button:hover{background:#343c45;}
+.vc-bar button.on{background:var(--aimark);border-color:var(--aimark);color:#10161c;}
+.vc-time{font-variant-numeric:tabular-nums;font-size:12px;color:#9aa3ab;min-width:120px;}
+.vc-track{
+  flex:1 1 240px; height:22px; position:relative; cursor:pointer;
+  background:#22272c; border-radius:2px; overflow:hidden; min-width:180px;
+}
+.vc-fill{position:absolute;left:0;top:0;bottom:0;background:#3f5d78;}
+.vc-tick{position:absolute;top:0;bottom:0;width:1px;background:#454e57;}
+.vc-head{position:absolute;top:0;bottom:0;width:2px;background:#e8ecef;}
+.vc-bar label{display:flex;align-items:center;gap:6px;font-size:12px;color:#9aa3ab;}
+.vc-bar input[type=file]{font-size:11px;width:150px;}
+.vc-bar input[type=number]{
+  width:56px;background:#1c1f23;color:#e8ecef;border:1px solid #3a424a;
+  border-radius:3px;padding:4px 6px;font:inherit;font-size:12px;
+}
+.vc-hint{font-size:11px;color:#6d767e;}
+
+/* ---------- 更新のお知らせ（PWA） ---------- */
+.update{
+  position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:200;
+  display:none; align-items:center; gap:12px;
+  background:#2e3238; color:var(--text); border:1px solid var(--line);
+  border-radius:6px; padding:9px 12px 9px 16px; font-size:12px;
+  box-shadow:0 4px 16px rgba(0,0,0,.4);
+}
+.update.on{display:flex;}
+
+/* ---------- 印刷 ---------- */
+@page{ size:A4 landscape; margin:0; }
+@media print{
+  body{background:#fff;}
+  .bar,.status,.empty{display:none !important;}
+  .stack{padding:0;gap:0;zoom:1 !important;}
+  .page{box-shadow:none;break-after:page;page-break-after:always;}
+  .page:last-child{break-after:auto;page-break-after:auto;}
+  .frame .del{display:none;}
+  .vc{display:none !important;}
+  .update{display:none !important;}
+  .graphband .note:hover{background:transparent;}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+}
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <h1>ストーリーボードシート <small>v2.3.1 ＋Vコンテ</small></h1>
+
+  <div class="grp">
+    <span>モード</span>
+    <select id="mode">
+      <option value="board" selected>通常</option>
+      <option value="script">カラースクリプト</option>
+    </select>
+  </div>
+
+  <div class="grp">
+    <span>画像・ベタ</span>
+    <div class="row">
+      <button class="primary" id="btnAdd">画像を追加</button>
+      <input type="file" id="file" accept="image/jpeg,image/png" multiple hidden>
+      <button id="btnBlack">黒ベタ</button>
+      <button id="btnWhite">白ベタ</button>
+      <button id="btnSort">ファイル名順</button>
+      <button id="btnRenum" title="枝番（_1, _2）は残したまま本番号を振り直します">No.振り直し</button>
+      <button id="btnClear">すべて削除</button>
+    </div>
+  </div>
+
+  <div class="grp">
+    <span>タイトル</span>
+    <input type="text" id="title" placeholder="作品名・シーン名" size="13">
+  </div>
+
+  <div class="grp">
+    <span>版数 / 作成日 / 作成者</span>
+    <div class="row">
+      <input type="text" id="version" placeholder="v1.0" size="4">
+      <input type="text" id="date" placeholder="2026-09-07" size="8">
+      <input type="text" id="author" placeholder="作成者" size="7">
+    </div>
+  </div>
+
+  <div class="grp">
+    <span>フレームレート</span>
+    <select id="fps">
+      <option value="8">8 fps</option>
+      <option value="12">12 fps</option>
+      <option value="15">15 fps</option>
+      <option value="24" selected>24 fps</option>
+      <option value="25">25 fps</option>
+      <option value="30">30 fps</option>
+      <option value="60">60 fps</option>
+    </select>
+  </div>
+
+  <div class="grp">
+    <span>列数　<b id="colVal">自動</b></span>
+    <input type="range" id="cols" min="0" max="12" step="1" value="0">
+  </div>
+
+  <div class="grp" id="grpCap">
+    <span id="capLabel">説明欄の高さ　<b>50</b>%</span>
+    <input type="range" id="capRatio" min="20" max="120" step="5" value="50">
+  </div>
+
+  <div class="grp" id="grpScript">
+    <span>カラースクリプト</span>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="showGraph" checked>グラフを表示</label>
+      <select id="hueDir">
+        <option value="warm" selected>青→緑→黄→赤</option>
+        <option value="magenta">青→紫→赤紫→赤</option>
+      </select>
+      <select id="ptMode" title="感情ポイントの置き方">
+        <option value="center" selected>中央に1点</option>
+        <option value="edges">両端に2点</option>
+        <option value="three">両端＋中央に3点</option>
+      </select>
+      <select id="notePt" title="備考の文字サイズ">
+        <option value="7">備考 7pt</option>
+        <option value="8">備考 8pt</option>
+        <option value="9" selected>備考 9pt</option>
+        <option value="10">備考 10pt</option>
+        <option value="11">備考 11pt</option>
+        <option value="12">備考 12pt</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="grp">
+    <span>用紙の色</span>
+    <div class="row">
+      <select id="paper">
+        <option value="#ffffff" selected>白</option>
+        <option value="#e6e8ea">薄グレー</option>
+        <option value="#8b9096">グレー</option>
+        <option value="#16181a">黒</option>
+        <option value="custom">任意色</option>
+      </select>
+      <input type="color" id="paperCustom" value="#2b3440">
+    </div>
+  </div>
+
+  <div class="grp">
+    <span>余白 / 間隔（mm）</span>
+    <div class="row">
+      <input type="number" id="margin" value="10" min="0" max="30" step="1">
+      <input type="number" id="gap" value="4" min="0" max="20" step="1">
+    </div>
+  </div>
+
+  <div class="grp">
+    <span>画像の背景 / 内側の余白（mm）</span>
+    <div class="row">
+      <select id="frameBg">
+        <option value="auto" selected>用紙と同じ</option>
+        <option value="#ffffff">白</option>
+        <option value="#eceef0">薄グレー</option>
+        <option value="#8d9399">グレー</option>
+        <option value="#000000">黒</option>
+      </select>
+      <input type="number" id="matte" value="0" min="0" max="8" step="0.5">
+    </div>
+  </div>
+
+  <div class="grp">
+    <span>文字サイズ</span>
+    <select id="fontSize">
+      <option value="7">7pt</option>
+      <option value="8" selected>8pt</option>
+      <option value="9">9pt</option>
+      <option value="10">10pt</option>
+    </select>
+  </div>
+
+  <div class="grp">
+    <span>コマに入れる欄</span>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="showCut" checked>カットNo.</label>
+      <label class="check"><input type="checkbox" id="showTime" checked>time</label>
+      <label class="check"><input type="checkbox" id="showName">ファイル名</label>
+      <label class="check" id="lblRuled"><input type="checkbox" id="ruled">説明欄に罫線</label>
+    </div>
+  </div>
+
+  <div class="grp">
+    <span>表示倍率</span>
+    <select id="zoom">
+      <option value="fit" selected>画面に合わせる</option>
+      <option value="0.5">50%</option>
+      <option value="0.75">75%</option>
+      <option value="1">100%</option>
+      <option value="1.5">150%</option>
+      <option value="2">200%</option>
+      <option value="3">300%</option>
+      <option value="4">400%</option>
+    </select>
+  </div>
+
+  <div class="grp">
+    <span>出力</span>
+    <div class="row">
+      <button class="primary" id="btnVconte">▶ Vコンテ再生</button>
+      <button id="btnAE">AE用に書き出し</button>
+      <button class="primary" id="btnPrint">印刷 / PDF</button>
+      <button id="btnPng">PNG書き出し</button>
+      <select id="saveTo" title="書き出し先の決め方">
+        <option value="ask" selected>保存先を選ぶ</option>
+        <option value="download">ダウンロードフォルダ</option>
+      </select>
+      <select id="dpi">
+        <option value="150">150 dpi</option>
+        <option value="300" selected>300 dpi</option>
+        <option value="600">600 dpi</option>
+      </select>
+      <button class="quiet" id="btnExport">記入内容を保存</button>
+      <button class="quiet" id="btnImport">記入内容を読み込み</button>
+      <input type="file" id="jsonFile" accept="application/json" hidden>
+    </div>
+  </div>
+</div>
+
+<div class="status" id="status"></div>
+<div class="stack" id="stack"></div>
+
+<div class="vc" id="vc">
+  <div class="vc-stage">
+    <img id="vcImg" alt="">
+    <div class="vc-solid" id="vcSolid"></div>
+    <div class="vc-label" id="vcLabel"></div>
+  </div>
+  <div class="vc-bar">
+    <button id="vcPlay">▶</button>
+    <div class="vc-time" id="vcTime"></div>
+    <div class="vc-track" id="vcTrack">
+      <div class="vc-fill" id="vcFill"></div>
+      <div id="vcTicks"></div>
+      <div class="vc-head" id="vcHead"></div>
+    </div>
+    <button id="vcLoop">ループ</button>
+    <label>音声<input type="file" id="vcAudio" accept="audio/*"></label>
+    <label>音ズレ（コマ）<input type="number" id="vcOffset" value="0" step="1"></label>
+    <button id="vcClose">閉じる</button>
+    <div class="vc-hint">Space 再生・停止／← → 1コマ／Shift＋← → カット移動／L ループ／Esc 閉じる</div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   状態
+   ============================================================ */
+const PAGE_W = 297, PAGE_H = 210;   // A4横（mm）
+const HEAD_H   = 9;                 // ページ見出しの高さ（mm）
+const HEAD_GAP = 3;                 // 見出しとコマの間（mm）
+const ROW_H  = 5;                   // コマの見出し行の高さ（mm）
+const RULE_T = 0.3;                 // 説明欄の罫線の太さ（mm）
+                                    // これより細いと印刷時に出たり消えたりする
+const HEAD_INSET = 1.5;             // 記入欄を画像幅より内側に寄せる量（mm）
+                                    // 隣のコマの下線と地続きに見えるのを防ぐ
+const ROW_GAP = 1.4;                // 見出し行と画像の間の逃げ（mm）
+                                    // 記入欄の下線が画像の上辺に接して見えるのを防ぐ
+const MM     = 96 / 25.4;           // 1mm = 何px（画面用）
+const PT     = 25.4 / 72;           // 1pt = 何mm
+const FF     = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif';
+const STORE  = 'storyboard-sheet-v1';
+
+let items = [];   // {id, kind, name, url, el, color, w, h, cutNo, sec, frm, pct, note, caption}
+let seq = 0;
+let busy = false;
+let T = {};       // 現在の配色
+const measure = document.createElement('canvas').getContext('2d');
+
+const S = {
+  mode:'board', title:'', version:'', date:'', author:'', fps:24, cols:'auto', capRatio:0.5, margin:10, gap:4, fontSize:8,
+  paper:'#ffffff', paperCustom:'#2b3440', frameBg:'auto', matte:0,
+  hueDir:'warm', showGraph:true, notePt:9, ptMode:'center',
+  showCut:true, showTime:true, showName:false, ruled:false,
+  zoom:'fit', dpi:300, saveTo:'ask'
+};
+
+const $ = id => document.getElementById(id);
+const isScript = () => S.mode === 'script';
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const noteLineMM = () => S.notePt * PT * 1.25;
+
+/* ============================================================
+   配色（用紙の色から文字・罫線の色を決める）
+   ============================================================ */
+function toRGB(hex){
+  const h = hex.replace('#','');
+  return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+}
+function mixHex(a, b, t){
+  const A = toRGB(a), B = toRGB(b);
+  return '#' + A.map((v,i) => Math.round(v + (B[i]-v)*t).toString(16).padStart(2,'0')).join('');
+}
+function paperColor(){ return S.paper === 'custom' ? S.paperCustom : S.paper; }
+/* 「用紙と同じ」なら余白部分が紙に溶けるので、縦横比の違う画像でも縁が目立たない */
+function frameColor(){ return S.frameBg === 'auto' ? paperColor() : S.frameBg; }
+
+function buildTheme(){
+  const bg = paperColor();
+  const [r,g,b] = toRGB(bg);
+  const dark = (0.299*r + 0.587*g + 0.114*b) / 255 < 0.55;
+  return {
+    bg, dark,
+    ink       : dark ? '#f2f4f6' : '#111111',
+    inkDim    : dark ? mixHex(bg,'#ffffff',0.55) : '#6b737b',
+    inkFaint  : dark ? mixHex(bg,'#ffffff',0.30) : '#c2c8ce',
+    rule      : dark ? mixHex(bg,'#ffffff',0.32) : '#c9d6e0',
+    guide     : dark ? mixHex(bg,'#ffffff',0.16) : '#e4e9ed',
+    frameBorder: dark ? mixHex(bg,'#ffffff',0.55) : '#2a2a2a',
+    boxBorder : dark ? mixHex(bg,'#ffffff',0.42) : '#9aa3ab',
+    boxBg     : dark ? mixHex(bg,'#ffffff',0.07) : '#ffffff'
+  };
+}
+
+/* ============================================================
+   時間の計算（フレームレートから秒＋フレームに割り振る）
+   ============================================================ */
+function totalFrames(it){
+  return (Number(it.sec) || 0) * S.fps + (Number(it.frm) || 0);
+}
+function splitTime(it){
+  if(it.sec === '' && it.frm === '') return;
+  const t = totalFrames(it);
+  it.sec = String(Math.floor(t / S.fps));
+  it.frm = String(t % S.fps);
+}
+function fmtTime(t){
+  return Math.floor(t / S.fps) + '+' + String(t % S.fps).padStart(2, '0');
+}
+
+/* 1コマにいくつポイントを置くか。
+   pctA＝画像の左端（カット頭）、pct＝中央、pctB＝右端（カット尻） */
+function slotsOf(){
+  if(S.ptMode === 'edges') return ['pctA', 'pctB'];
+  if(S.ptMode === 'three') return ['pctA', 'pct', 'pctB'];
+  return ['pct'];
+}
+function slotTitle(key){
+  return key === 'pctA' ? 'カット頭' : key === 'pctB' ? 'カット尻' : '中央';
+}
+/* 欄が複数のときは % を省いて数字だけにする */
+function pctLabel(v){ return slotsOf().length > 1 ? v : v + '%'; }
+function hasPct(it){ return slotsOf().some(k => it[k] !== '' && it[k] != null); }
+
+/* 感情％の色：0% が青、100% が赤。間は色相を送って補間する */
+function pctColor(p){
+  const h = S.hueDir === 'magenta' ? 240 + 120*(p/100) : 240 - 240*(p/100);
+  return 'hsl(' + ((h % 360) + 360) % 360 + ', 72%, 50%)';
+}
+
+/* ============================================================
+   読み込み・追加
+   ============================================================ */
+function naturalSort(a, b){
+  if(a.kind === 'solid' || b.kind === 'solid') return 0;
+  return a.name.localeCompare(b.name, 'ja', {numeric:true, sensitivity:'base'});
+}
+function readAsDataURL(file){
+  return new Promise(res => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = () => res('');
+    r.readAsDataURL(file);
+  });
+}
+function blankItem(){
+  return {id:++seq, kind:'image', name:'', url:'', el:null, color:'',
+          w:16, h:9, cutNo:'', sec:'', frm:'',
+          pctA:'', pct:'', pctB:'', note:'', caption:''};
+}
+function autoNumber(){
+  items.forEach((it, i) => { if(!it.cutNo) it.cutNo = String(i+1); });
+}
+
+async function addFiles(fileList){
+  const files = [...fileList].filter(f => /^image\/(jpeg|png)$/.test(f.type));
+  if(!files.length) return;
+  const saved = (loadStore().entries) || {};
+  const added = [];
+  for(const f of files){
+    const url = await readAsDataURL(f);
+    const el = new Image();
+    const dim = await new Promise(res => {
+      el.onload = () => res({w:el.naturalWidth, h:el.naturalHeight});
+      el.onerror = () => res({w:16, h:9});
+      el.src = url;
+    });
+    const prev = saved[f.name] || {};
+    const it = blankItem();
+    Object.assign(it, {
+      name:f.name, url, el, w:dim.w, h:dim.h,
+      cutNo:prev.cutNo || '', sec:prev.sec || '', frm:prev.frm || '',
+      pctA:prev.pctA || '', pct:prev.pct || '', pctB:prev.pctB || '',
+      note:prev.note || '', caption:prev.caption || ''
+    });
+    added.push(it);
+  }
+  added.sort(naturalSort);
+  items = items.concat(added);
+  autoNumber();
+  render();
+}
+
+function addSolid(color, label){
+  const it = blankItem();
+  it.kind = 'solid'; it.color = color; it.name = label;
+  items.push(it);
+  autoNumber();
+  render();
+}
+
+/* ============================================================
+   レイアウト計算
+   ============================================================ */
+function repAspect(){
+  const real = items.filter(i => i.kind !== 'solid');
+  if(!real.length) return 16/9;
+  const list = real.map(i => i.w / i.h).sort((a,b) => a-b);
+  return list[Math.floor(list.length/2)];
+}
+
+/* 列数が多いと見出し行が潰れるので、7列以上では time を自動的に外す */
+function effFields(n){
+  const many = n > 6;
+  return {
+    cut : S.showCut,
+    time: S.showTime && !many,
+    name: S.showName,
+    pct : isScript(),
+    dropped: many && S.showTime
+  };
+}
+function headHeight(n){
+  const e = effFields(n);
+  return (e.cut || e.time || e.name || e.pct) ? ROW_H + ROW_GAP : 0;
+}
+
+function computeLayout(){
+  const contentW = PAGE_W - S.margin*2;
+  const contentH = PAGE_H - S.margin*2 - HEAD_H - HEAD_GAP;
+  const aspect = repAspect();
+  const noGraph = isScript() && !S.showGraph;
+
+  const candidates = S.cols === 'auto'
+    ? [1,2,3,4,5,6].filter(n => n <= Math.max(1, items.length))
+    : [Number(S.cols)];
+
+  let best = null;
+  for(const n of candidates){
+    const headH = headHeight(n);
+    let imgW = (contentW - S.gap*(n-1)) / n;
+    let imgH = imgW / aspect;
+    let capH = noGraph ? 0 : imgH * S.capRatio;
+
+    const avail = contentH - headH;
+    if(imgH + capH > avail){                       // 1行すら入らないときは縮めて収める
+      const f = avail / (imgH + capH);
+      imgH *= f; capH *= f; imgW = imgH * aspect;
+    }
+    const cellH = headH + imgH + capH;
+    const rows = Math.max(1, Math.floor((contentH + S.gap) / (cellH + S.gap)));
+    /* 紙をどれだけ覆えたかで比べる。縦の埋まり具合だけだと
+       1列に縮めて高さを使い切る案が常に勝ってしまう */
+    const util = (n * rows * imgW * cellH) / (contentW * contentH);
+    if(!best || util > best.util + 0.005)
+      best = {n, imgW, imgH, capH, cellH, rows, util, headH};
+  }
+  best.perPage = best.n * best.rows;
+  best.pages = Math.max(1, Math.ceil(items.length / best.perPage));
+  best.contentW = contentW;
+  return best;
+}
+
+function lineMM(){ return S.fontSize * PT * 1.6; }
+
+/* ページ見出しの右に添える、版数・作成日・作成者 */
+function metaText(){
+  return [S.version, S.date, S.author].filter(Boolean).join('　');
+}
+
+function headInset(imgW){ return Math.min(HEAD_INSET, imgW * 0.07); }
+
+/* 記入欄の幅は、内側に寄せたあとの幅から割り出す */
+function fieldWidths(imgW, n){
+  const inner = imgW - headInset(imgW) * 2;
+  const e = effFields(n);
+  const gap = 1.2, plus = 1.8;
+
+  const ns = e.pct ? slotsOf().length : 0;
+  const pct = ns ? clamp(inner * (ns === 1 ? 0.20 : ns === 2 ? 0.155 : 0.125), 5.5, 12) : 0;
+  const pctBlock = ns ? pct*ns + gap*(ns-1) : 0;
+
+  const sec = e.time ? clamp(inner * 0.13, 4, 8) : 0;
+  const frm = sec;
+  const timeBlock = e.time ? sec + plus + frm : 0;
+
+  const used = pctBlock + timeBlock + (pctBlock && timeBlock ? gap : 0);
+  const cut = clamp(inner - used - gap, 5, 20);
+  return {cut, sec, frm, plus, pct, gap, ns, pctBlock, timeBlock};
+}
+
+/* 日本語は単語区切りがないので一文字ずつ折り返す。
+   画面・PDF・PNGで同じ行数になるよう、どこからも同じ関数を使う */
+function wrapText(ctx, text, maxW){
+  const out = [];
+  for(const para of String(text).split('\n')){
+    let line = '';
+    for(const ch of para){
+      if(ctx.measureText(line + ch).width > maxW && line){ out.push(line); line = ch; }
+      else line += ch;
+    }
+    out.push(line);
+  }
+  return out;
+}
+/* 備考が何行になるかを mm 基準で数える */
+function noteWrap(text, widthMM){
+  measure.font = (S.notePt * PT * MM) + 'px ' + FF;
+  return wrapText(measure, text, (widthMM - 0.8) * MM);
+}
+
+/* ============================================================
+   画面の描画
+   ============================================================ */
+function render(){
+  T = buildTheme();
+  const stack = $('stack');
+  stack.innerHTML = '';
+  syncControls();
+
+  if(!items.length){
+    stack.innerHTML =
+      '<div class="empty"><strong>画像を読み込むとシートができます</strong>' +
+      'JPG / PNG をここにドラッグ＆ドロップするか、「画像を追加」から選んでください。' +
+      '黒ベタ・白ベタも同じようにコマとして置けます。</div>';
+    $('status').textContent = '';
+    applyZoom();
+    return;
+  }
+
+  const L = computeLayout();
+  const e = effFields(L.n);
+
+  for(let p = 0; p < L.pages; p++){
+    const page = document.createElement('div');
+    page.className = 'page';
+    page.style.padding = S.margin + 'mm';
+    page.style.setProperty('--paper', T.bg);
+    page.style.setProperty('--ink', T.ink);
+    page.style.setProperty('--ink-dim', T.inkDim);
+    page.style.setProperty('--ink-faint', T.inkFaint);
+    page.style.setProperty('--rule', T.rule);
+    page.style.setProperty('--frame-border', T.frameBorder);
+    page.style.setProperty('--box-border', T.boxBorder);
+    page.style.setProperty('--box-bg', T.boxBg);
+
+    const head = document.createElement('div');
+    head.className = 'page-head';
+    head.style.height = HEAD_H + 'mm';
+    head.style.marginBottom = HEAD_GAP + 'mm';
+    head.innerHTML =
+      '<div class="left"><span class="title"></span><span class="meta"></span></div>' +
+      '<span class="pnum">' + (p+1) + ' / ' + L.pages + '</span>';
+    head.querySelector('.title').textContent = S.title;
+    head.querySelector('.meta').textContent = metaText();
+    page.appendChild(head);
+
+    const start = p * L.perPage;
+    const slice = items.slice(start, start + L.perPage);
+    const grid = document.createElement('div');
+    grid.className = 'grid' + (isScript() ? ' rows' : '');
+    grid.style.gap = S.gap + 'mm';
+
+    if(isScript()){
+      for(let r = 0; r*L.n < slice.length; r++){
+        const rowStart = start + r*L.n;
+        const wrap = document.createElement('div');
+        wrap.className = 'rowwrap';
+        const cells = document.createElement('div');
+        cells.className = 'rowcells';
+        cells.style.gap = S.gap + 'mm';
+        slice.slice(r*L.n, (r+1)*L.n)
+             .forEach((it, k) => cells.appendChild(makeCell(it, rowStart + k, L, e)));
+        wrap.appendChild(cells);
+        if(S.showGraph) wrap.appendChild(makeBand(rowStart, L, p + '_' + r));
+        grid.appendChild(wrap);
+      }
+    }else{
+      slice.forEach((it, k) => grid.appendChild(makeCell(it, start + k, L, e)));
+    }
+    page.appendChild(grid);
+    stack.appendChild(page);
+  }
+
+  const sum = items.reduce((a, it) => a + totalFrames(it), 0);
+  const set = items.filter(hasPct).length;
+  $('status').innerHTML =
+    'コマ <b>' + items.length + '</b>　／　' +
+    '<b>' + L.n + '</b> 列 × <b>' + L.rows + '</b> 行 ＝ 1ページ <b>' + L.perPage + '</b> コマ　／　' +
+    '全 <b>' + L.pages + '</b> ページ　／　' +
+    'コマ ' + L.imgW.toFixed(1) + ' × ' + L.imgH.toFixed(1) + ' mm　／　' +
+    (isScript()
+      ? (S.showGraph ? 'グラフ ' + L.capH.toFixed(1) + ' mm　／　感情設定済み <b>' + set + '</b> / ' + items.length
+                     : 'グラフ非表示')
+      : '説明欄 ' + Math.floor(L.capH / lineMM()) + ' 行') + '　／　' +
+    'time 合計 <b>' + fmtTime(sum) + '</b>（' + (sum / S.fps).toFixed(2) + ' 秒）' +
+    (e.dropped ? '　／　<b>7列以上のため time 欄は省略中</b>' : '');
+
+  applyZoom();
+  save();
+}
+
+function makeCell(it, index, L, e){
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  cell.style.width = L.imgW + 'mm';
+  cell.dataset.id = it.id;
+  const F = fieldWidths(L.imgW, L.n);
+
+  if(L.headH){
+    const head = document.createElement('div');
+    head.className = 'cellhead';
+    head.style.height = ROW_H + 'mm';
+    head.style.marginBottom = ROW_GAP + 'mm';
+    head.style.padding = '0 ' + headInset(L.imgW) + 'mm';
+    head.style.fontSize = Math.min(S.fontSize, 9) + 'pt';
+
+    if(e.cut){
+      const cut = document.createElement('input');
+      cut.type = 'text'; cut.className = 'cutno'; cut.placeholder = 'No.';
+      cut.value = it.cutNo; cut.style.width = F.cut + 'mm';
+      cut.addEventListener('input', () => { it.cutNo = cut.value; saveSoon(); });
+      head.appendChild(cut);
+    }
+    if(e.name){
+      const fn = document.createElement('span');
+      fn.className = 'fname'; fn.textContent = it.name;
+      head.appendChild(fn);
+    }
+
+    const right = document.createElement('div');
+    right.className = 'right';
+    if(e.time){
+      const wrap = document.createElement('div');
+      wrap.className = 'time';
+      const mk = (cls, key, ph, w) => {
+        const el = document.createElement('input');
+        el.type = 'text'; el.className = cls; el.placeholder = ph;
+        el.value = it[key]; el.style.width = w + 'mm'; el.inputMode = 'numeric';
+        el.addEventListener('input', () => {
+          it[key] = el.value.replace(/[^0-9]/g, '');
+          if(el.value !== it[key]) el.value = it[key];
+          saveSoon();
+        });
+        el.addEventListener('blur', () => { splitTime(it); render(); });
+        el.addEventListener('keydown', ev => { if(ev.key === 'Enter') el.blur(); });
+        return el;
+      };
+      wrap.appendChild(mk('sec', 'sec', '0', F.sec));
+      const plus = document.createElement('span');
+      plus.className = 'plus'; plus.textContent = '+';
+      wrap.appendChild(plus);
+      wrap.appendChild(mk('frm', 'frm', '00', F.frm));
+      right.appendChild(wrap);
+    }
+    if(e.pct){
+      slotsOf().forEach(key => {
+        const sel = document.createElement('select');
+        sel.className = 'pct'; sel.style.width = F.pct + 'mm';
+        sel.title = '感情の度合い（' + slotTitle(key) + '）';
+        sel.innerHTML = '<option value="">—</option>' +
+          [0,10,20,30,40,50,60,70,80,90,100]
+            .map(v => '<option value="' + v + '">' + pctLabel(v) + '</option>').join('');
+        sel.value = it[key];
+        if(it[key] !== '') sel.style.color = pctColor(Number(it[key]));
+        sel.addEventListener('change', () => { it[key] = sel.value; render(); });
+        right.appendChild(sel);
+      });
+    }
+    if(right.childNodes.length) head.appendChild(right);
+    cell.appendChild(head);
+  }
+
+  /* 画像またはベタ。ここをつまんで並べ替える */
+  const frame = document.createElement('div');
+  frame.className = 'frame';
+  frame.style.height = L.imgH + 'mm';
+  frame.draggable = true;
+  frame.addEventListener('dragstart', ev => {
+    ev.dataTransfer.setData('text/plain', String(it.id));
+    ev.dataTransfer.effectAllowed = 'move';
+  });
+  if(it.kind === 'solid'){
+    frame.style.background = it.color;
+  }else{
+    frame.style.background = frameColor();
+    frame.style.padding = S.matte + 'mm';
+    const img = document.createElement('img');
+    img.src = it.url; img.alt = it.name; img.draggable = false;
+    frame.appendChild(img);
+  }
+  const del = document.createElement('button');
+  del.className = 'del'; del.textContent = '×'; del.title = '削除';
+  del.onclick = () => { items = items.filter(x => x.id !== it.id); render(); };
+  frame.appendChild(del);
+  cell.appendChild(frame);
+
+  /* 説明欄（カラースクリプトでは出さない） */
+  if(!isScript()){
+    const L1 = lineMM();
+    const box = document.createElement('div');
+    box.className = 'capbox';
+    box.style.height = L.capH + 'mm';
+    box.style.padding = '0.7mm 1.4mm 0';
+    if(S.ruled){
+      for(let i = 1; 0.7 + L1*i <= L.capH - 0.5; i++){
+        const rule = document.createElement('div');
+        rule.className = 'caprule';
+        rule.style.top = (0.7 + L1*i - RULE_T) + 'mm';
+        box.appendChild(rule);
+      }
+    }
+    const ta = document.createElement('textarea');
+    ta.style.fontSize = S.fontSize + 'pt';
+    ta.style.lineHeight = L1 + 'mm';
+    ta.value = it.caption;
+    ta.placeholder = '説明を入力';
+    ta.addEventListener('input', () => { it.caption = ta.value; saveSoon(); });
+    ta.addEventListener('blur', () => { ta.scrollTop = 0; });   // 印刷が先頭から始まるように
+    box.appendChild(ta);
+    cell.appendChild(box);
+  }
+
+  /* 並べ替えの受け口 */
+  cell.addEventListener('dragover', ev => { ev.preventDefault(); cell.classList.add('dragover'); });
+  cell.addEventListener('dragleave', () => cell.classList.remove('dragover'));
+  cell.addEventListener('drop', ev => {
+    cell.classList.remove('dragover');
+    const from = items.findIndex(x => x.id === Number(ev.dataTransfer.getData('text/plain')));
+    const to = items.findIndex(x => x.id === it.id);
+    if(from < 0 || to < 0 || from === to) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const [moved] = items.splice(from, 1);
+    items.splice(to, 0, moved);
+    render();
+  });
+
+  return cell;
+}
+
+/* ============================================================
+   感情の折れ線グラフ
+   ============================================================ */
+function graphPoints(rowStart, L){
+  const h = L.capH, pad = Math.min(1.6 + noteLineMM(), h*0.32);
+  const yOf = p => pad + (h - pad*2)*(1 - p/100);
+  const slots = slotsOf();
+  const baseX = i => (i - rowStart)*(L.imgW + S.gap);
+  const slotX = (i, key) =>
+    baseX(i) + (key === 'pctA' ? 0 : key === 'pctB' ? L.imgW : L.imgW/2);
+
+  const pts = [];
+  items.forEach((it, i) => {
+    slots.forEach(key => {
+      const v = it[key];
+      if(v === '' || v == null) return;
+      pts.push({x:slotX(i, key), y:yOf(Number(v)), p:Number(v), it});
+    });
+  });
+  /* 最初の点より前と最後の点より後は水平に伸ばす */
+  if(pts.length){
+    const headX = slotX(0, slots[0]);
+    const tailX = slotX(items.length - 1, slots[slots.length - 1]);
+    if(pts[0].x > headX)
+      pts.unshift({x:headX, y:pts[0].y, p:pts[0].p, ghost:true});
+    const last = pts[pts.length - 1];
+    if(last.x < tailX)
+      pts.push({x:tailX, y:last.y, p:last.p, ghost:true});
+  }
+
+  /* 備考は点の数によらずコマごとに1つ。位置はコマの中央 */
+  const notes = [];
+  items.forEach((it, i) => {
+    const vals = slots.map(k => it[k]).filter(v => v !== '' && v != null).map(Number);
+    if(!vals.length) return;
+    const p = vals.reduce((a, b) => a + b, 0) / vals.length;
+    notes.push({x:baseX(i) + L.imgW/2, y:yOf(p), p, it});
+  });
+
+  return {pts, notes, yOf, w:L.contentW, h};
+}
+
+/* 備考の置き場所。行数に応じて高さが伸びる */
+function noteBox(pt, G, noteW){
+  const lines = Math.max(1, noteWrap(pt.it.note || '', noteW).length);
+  const h = lines * noteLineMM();
+  const gapY = 1.3;
+  let below = pt.p >= 50;
+  if(below && pt.y + gapY + h > G.h) below = false;
+  if(!below && pt.y - gapY - h < 0) below = true;
+  const top = clamp(below ? pt.y + gapY : pt.y - gapY - h, 0, Math.max(0, G.h - h));
+  const left = clamp(pt.x - noteW/2, 0, Math.max(0, G.w - noteW));
+  return {left, top, w:noteW, h, lines};
+}
+
+function makeBand(rowStart, L, uid){
+  const G = graphPoints(rowStart, L);
+  const band = document.createElement('div');
+  band.className = 'graphband';
+  band.style.width = G.w + 'mm';
+  band.style.height = G.h + 'mm';
+  band.innerHTML = graphSVG(G, uid);
+
+  const noteW = Math.min(L.imgW + S.gap, 40);
+  G.notes.forEach(pt => {
+    if(pt.x < 0 || pt.x > G.w) return;
+    const ta = document.createElement('textarea');
+    ta.className = 'note'; ta.placeholder = '備考'; ta.rows = 1;
+    ta.value = pt.it.note;
+    ta.style.width = noteW + 'mm';
+    ta.style.fontSize = S.notePt + 'pt';
+    ta.style.lineHeight = noteLineMM() + 'mm';
+    const place = () => {
+      const b = noteBox(pt, G, noteW);
+      ta.style.height = b.h + 'mm';
+      ta.style.left = b.left + 'mm';
+      ta.style.top = b.top + 'mm';
+    };
+    place();
+    ta.addEventListener('input', () => { pt.it.note = ta.value; place(); saveSoon(); });
+    ta.addEventListener('keydown', ev => { if(ev.key === 'Enter') ev.preventDefault(); });
+    band.appendChild(ta);
+  });
+  return band;
+}
+
+function graphSVG(G, uid){
+  const w = G.w, h = G.h;
+  let defs = '', body = '';
+
+  body += '<rect x="0" y="0" width="' + w + '" height="' + h + '" fill="' + T.boxBg + '"/>';
+  [0, 50, 100].forEach(g => {
+    const y = G.yOf(g).toFixed(2);
+    body += '<line x1="0" y1="' + y + '" x2="' + w + '" y2="' + y +
+            '" stroke="' + T.guide + '" stroke-width="0.2"' +
+            (g === 50 ? ' stroke-dasharray="1.2 1.2"' : '') + '/>';
+  });
+
+  for(let k = 0; k < G.pts.length - 1; k++){
+    const a = G.pts[k], b = G.pts[k+1];
+    if(Math.max(a.x, b.x) < -1 || Math.min(a.x, b.x) > w + 1) continue;
+    const id = 'sg' + uid + '_' + k;
+    defs += '<linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="' +
+            a.x.toFixed(2) + '" y1="' + a.y.toFixed(2) + '" x2="' +
+            b.x.toFixed(2) + '" y2="' + b.y.toFixed(2) + '">' +
+            '<stop offset="0" stop-color="' + pctColor(a.p) + '"/>' +
+            '<stop offset="1" stop-color="' + pctColor(b.p) + '"/></linearGradient>';
+    body += '<line x1="' + a.x.toFixed(2) + '" y1="' + a.y.toFixed(2) + '" x2="' +
+            b.x.toFixed(2) + '" y2="' + b.y.toFixed(2) + '" stroke="url(#' + id +
+            ')" stroke-width="0.7" stroke-linecap="round"/>';
+  }
+  G.pts.forEach(pt => {
+    if(pt.ghost || pt.x < -1 || pt.x > w + 1) return;
+    body += '<circle cx="' + pt.x.toFixed(2) + '" cy="' + pt.y.toFixed(2) +
+            '" r="0.9" fill="' + pctColor(pt.p) + '"/>';
+  });
+  body += '<path d="M0.175 0 V' + (h-0.175) + ' H' + (w-0.175) + ' V0" fill="none" ' +
+          'stroke="' + T.boxBorder + '" stroke-width="0.35"/>';
+
+  return '<svg width="' + w + 'mm" height="' + h + 'mm" viewBox="0 0 ' + w + ' ' + h +
+         '" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:hidden">' +
+         '<defs>' + defs + '</defs>' + body + '</svg>';
+}
+
+function applyZoom(){
+  const stack = $('stack');
+  if(S.zoom === 'fit'){
+    const avail = document.documentElement.clientWidth - 56;
+    stack.style.zoom = Math.min(1, avail / (PAGE_W * MM));
+  }else{
+    stack.style.zoom = S.zoom;
+  }
+}
+
+function syncControls(){
+  $('colVal').textContent = S.cols === 'auto' ? '自動' : S.cols + ' 列';
+  $('capLabel').innerHTML =
+    (isScript() ? 'グラフの高さ　<b>' : '説明欄の高さ　<b>') + Math.round(S.capRatio*100) + '</b>%';
+  $('grpCap').classList.toggle('off', isScript() && !S.showGraph);
+  $('lblRuled').classList.toggle('off', isScript());
+  $('grpScript').classList.toggle('off', !isScript());
+  $('paperCustom').disabled = S.paper !== 'custom';
+}
+
+/* ============================================================
+   書き出し先の指定
+   Chrome の保存ダイアログが使えるときはそれを、
+   使えない環境ではこれまで通りダウンロードフォルダに落とす
+   ============================================================ */
+const canPickFile = () =>
+  S.saveTo === 'ask' && typeof window.showSaveFilePicker === 'function';
+const canPickDir = () =>
+  S.saveTo === 'ask' && typeof window.showDirectoryPicker === 'function';
+
+/* 書き出しの前に呼ぶこと。重い処理のあとだと操作直後の許可が切れる */
+async function pickFile(name, desc, mime, ext){
+  if(!canPickFile()) return null;
+  try{
+    return await window.showSaveFilePicker({
+      suggestedName:name,
+      types:[{description:desc, accept:{[mime]:[ext]}}]
+    });
+  }catch(err){
+    return (err && err.name === 'AbortError') ? 'cancel' : null;
+  }
+}
+async function pickDir(){
+  if(!canPickDir()) return null;
+  try{
+    return await window.showDirectoryPicker({mode:'readwrite'});
+  }catch(err){
+    return (err && err.name === 'AbortError') ? 'cancel' : null;
+  }
+}
+
+function download(blob, name){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+async function writeFile(handle, blob, fallbackName){
+  if(handle && handle !== 'cancel'){
+    const w = await handle.createWritable();
+    await w.write(blob);
+    await w.close();
+    return true;
+  }
+  download(blob, fallbackName);
+  return false;
+}
+async function writeInDir(dir, name, blob){
+  const fh = await dir.getFileHandle(name, {create:true});
+  const w = await fh.createWritable();
+  await w.write(blob);
+  await w.close();
+}
+
+/* ============================================================
+   PNG書き出し（画面と同じ計算で、指定dpiに描き直す）
+   ============================================================ */
+function drawPage(p, L, dpi){
+  const s = dpi / 25.4;
+  const X = mm => mm * s;
+  const cv = document.createElement('canvas');
+  cv.width  = Math.round(X(PAGE_W));
+  cv.height = Math.round(X(PAGE_H));
+  const ctx = cv.getContext('2d');
+  const font = (pt, weight) => (weight ? weight + ' ' : '') + X(pt*PT) + 'px ' + FF;
+
+  ctx.fillStyle = T.bg;
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.textBaseline = 'middle';
+
+  const m = S.margin, contentW = L.contentW;
+  const e = effFields(L.n);
+
+  /* ページ見出し */
+  ctx.fillStyle = T.ink;
+  ctx.font = font(11, '600');
+  ctx.textAlign = 'left';
+  ctx.fillText(S.title, X(m), X(m + 2.9));
+  const meta = metaText();
+  if(meta){
+    const tw = ctx.measureText(S.title).width;
+    ctx.fillStyle = T.inkDim; ctx.font = font(8);
+    ctx.fillText(meta, X(m) + tw + (S.title ? X(4) : 0), X(m + 2.9));
+  }
+  ctx.fillStyle = T.inkDim;
+  ctx.font = font(8);
+  ctx.textAlign = 'right';
+  ctx.fillText((p+1) + ' / ' + L.pages, X(m + contentW), X(m + 2.9));
+  ctx.fillStyle = T.rule;
+  ctx.fillRect(X(m), X(m + HEAD_H - 0.4), X(contentW), X(0.4));
+
+  const top = m + HEAD_H + HEAD_GAP;
+  const F = fieldWidths(L.imgW, L.n);
+  const L1 = lineMM();
+  const start = p * L.perPage;
+  const slice = items.slice(start, start + L.perPage);
+
+  slice.forEach((it, k) => {
+    const col = k % L.n, row = Math.floor(k / L.n);
+    const cx = m + col*(L.imgW + S.gap);
+    const cy = top + row*(L.cellH + S.gap);
+    let y = cy;
+
+    if(L.headH){
+      const fs = Math.min(S.fontSize, 9);
+      const midY = X(y + 2.35);
+      const underline = (x0, w) => {
+        ctx.fillStyle = T.rule;
+        ctx.fillRect(X(x0), X(y + ROW_H - 0.3), X(w), X(0.3));
+      };
+      const ins = headInset(L.imgW);
+      const hx = cx + ins;                       // 記入欄の左端
+      let rightX = cx + L.imgW - ins;            // 記入欄の右端
+
+      if(e.pct){
+        const keys = slotsOf();
+        let px = rightX - F.pct;                   // 右端の欄から左へ
+        for(let si = keys.length - 1; si >= 0; si--){
+          underline(px, F.pct);
+          const v = it[keys[si]];
+          if(v !== '' && v != null){
+            ctx.fillStyle = pctColor(Number(v));
+            ctx.font = font(fs); ctx.textAlign = 'right';
+            ctx.fillText(pctLabel(v), X(px + F.pct - 0.5), midY);
+          }
+          px -= F.pct + F.gap;
+        }
+        rightX -= F.pctBlock + F.gap;
+      }
+      if(e.time){
+        const fx = rightX - F.frm, sx = fx - F.plus - F.sec;
+        underline(sx, F.sec); underline(fx, F.frm);
+        ctx.fillStyle = T.ink; ctx.font = font(fs); ctx.textAlign = 'right';
+        ctx.fillText(it.sec, X(sx + F.sec - 0.5), midY);
+        ctx.fillText(it.frm, X(fx + F.frm - 0.5), midY);
+        ctx.fillStyle = T.inkDim; ctx.textAlign = 'center';
+        ctx.fillText('+', X(sx + F.sec + F.plus/2), midY);
+        rightX = sx - F.gap;
+      }
+      if(e.cut){
+        underline(hx, F.cut);
+        ctx.fillStyle = T.ink; ctx.font = font(fs, '700'); ctx.textAlign = 'left';
+        ctx.fillText(it.cutNo, X(hx + 0.5), midY);
+      }
+      if(e.name){
+        const nx = hx + (e.cut ? F.cut + F.gap : 0);
+        const nw = rightX - nx;
+        if(nw > 3){
+          ctx.save();
+          ctx.beginPath(); ctx.rect(X(nx), X(y), X(nw), X(ROW_H)); ctx.clip();
+          ctx.fillStyle = T.inkDim; ctx.font = font(6.5); ctx.textAlign = 'left';
+          ctx.fillText(it.name, X(nx), X(y + 3.4));
+          ctx.restore();
+        }
+      }
+      y += L.headH;
+    }
+
+    /* 画像枠 */
+    if(it.kind === 'solid'){
+      ctx.fillStyle = it.color;
+      ctx.fillRect(X(cx), X(y), X(L.imgW), X(L.imgH));
+    }else{
+      ctx.fillStyle = frameColor();
+      ctx.fillRect(X(cx), X(y), X(L.imgW), X(L.imgH));
+      const ix = cx + S.matte + 0.35, iy = y + S.matte + 0.35;
+      const iw = L.imgW - (S.matte + 0.35)*2, ih = L.imgH - (S.matte + 0.35)*2;
+      if(iw > 0 && ih > 0 && it.el && it.el.complete){
+        const ar = it.w / it.h;
+        let dw = iw, dh = iw / ar;
+        if(dh > ih){ dh = ih; dw = ih * ar; }
+        ctx.drawImage(it.el, X(ix + (iw-dw)/2), X(iy + (ih-dh)/2), X(dw), X(dh));
+      }
+    }
+    ctx.strokeStyle = T.frameBorder; ctx.lineWidth = X(0.35);
+    ctx.strokeRect(X(cx) + X(0.175), X(y) + X(0.175), X(L.imgW) - X(0.35), X(L.imgH) - X(0.35));
+    y += L.imgH;
+
+    /* 説明欄 */
+    if(!isScript()){
+      ctx.fillStyle = T.boxBg;
+      ctx.fillRect(X(cx), X(y), X(L.imgW), X(L.capH));
+      if(S.ruled){
+        ctx.fillStyle = T.rule;
+        for(let i = 1; 0.7 + L1*i <= L.capH - 0.5; i++)
+          ctx.fillRect(X(cx + 0.35), X(y + 0.7 + L1*i - RULE_T), X(L.imgW - 0.7), X(RULE_T));
+      }
+      ctx.strokeStyle = T.boxBorder; ctx.lineWidth = X(0.35);
+      ctx.strokeRect(X(cx) + X(0.175), X(y), X(L.imgW) - X(0.35), X(L.capH) - X(0.175));
+      if(it.caption){
+        ctx.save();
+        ctx.beginPath(); ctx.rect(X(cx), X(y), X(L.imgW), X(L.capH)); ctx.clip();
+        ctx.fillStyle = T.ink; ctx.font = font(S.fontSize); ctx.textAlign = 'left';
+        wrapText(ctx, it.caption, X(L.imgW - 2.8)).forEach((ln, i) => {
+          const ly = y + 0.7 + L1*(i + 0.5);
+          if(ly < y + L.capH) ctx.fillText(ln, X(cx + 1.4), X(ly));
+        });
+        ctx.restore();
+      }
+    }
+  });
+
+  /* カラースクリプトのグラフ帯 */
+  if(isScript() && S.showGraph){
+    for(let r = 0; r*L.n < slice.length; r++){
+      const rowStart = start + r*L.n;
+      const gy = top + r*(L.cellH + S.gap) + L.headH + L.imgH;
+      drawGraph(ctx, X, font, rowStart, L, m, gy);
+    }
+  }
+
+  return cv;
+}
+
+function drawGraph(ctx, X, font, rowStart, L, gx, gy){
+  const G = graphPoints(rowStart, L);
+  const noteW = Math.min(L.imgW + S.gap, 40);
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(X(gx), X(gy), X(G.w), X(G.h)); ctx.clip();
+  ctx.fillStyle = T.boxBg; ctx.fillRect(X(gx), X(gy), X(G.w), X(G.h));
+
+  [0, 50, 100].forEach(g => {
+    const y = gy + G.yOf(g);
+    ctx.strokeStyle = T.guide; ctx.lineWidth = X(0.2);
+    ctx.setLineDash(g === 50 ? [X(1.2), X(1.2)] : []);
+    ctx.beginPath(); ctx.moveTo(X(gx), X(y)); ctx.lineTo(X(gx + G.w), X(y)); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+
+  ctx.lineWidth = X(0.7); ctx.lineCap = 'round';
+  for(let k = 0; k < G.pts.length - 1; k++){
+    const a = G.pts[k], b = G.pts[k+1];
+    if(Math.max(a.x, b.x) < -1 || Math.min(a.x, b.x) > G.w + 1) continue;
+    const grad = ctx.createLinearGradient(X(gx+a.x), X(gy+a.y), X(gx+b.x), X(gy+b.y));
+    grad.addColorStop(0, pctColor(a.p));
+    grad.addColorStop(1, pctColor(b.p));
+    ctx.strokeStyle = grad;
+    ctx.beginPath(); ctx.moveTo(X(gx+a.x), X(gy+a.y)); ctx.lineTo(X(gx+b.x), X(gy+b.y)); ctx.stroke();
+  }
+  G.pts.forEach(pt => {
+    if(pt.ghost || pt.x < -1 || pt.x > G.w + 1) return;
+    ctx.fillStyle = pctColor(pt.p);
+    ctx.beginPath(); ctx.arc(X(gx+pt.x), X(gy+pt.y), X(0.9), 0, Math.PI*2); ctx.fill();
+  });
+
+  /* 備考（画面と同じ折り返しで複数行） */
+  ctx.fillStyle = T.ink; ctx.font = font(S.notePt); ctx.textAlign = 'center';
+  const lh = noteLineMM();
+  G.notes.forEach(pt => {
+    if(!pt.it.note || pt.x < 0 || pt.x > G.w) return;
+    const b = noteBox(pt, G, noteW);
+    noteWrap(pt.it.note, noteW).forEach((ln, i) => {
+      ctx.fillText(ln, X(gx + b.left + noteW/2), X(gy + b.top + lh*(i + 0.5)));
+    });
+  });
+  ctx.restore();
+
+  ctx.strokeStyle = T.boxBorder; ctx.lineWidth = X(0.35);
+  ctx.beginPath();
+  ctx.moveTo(X(gx) + X(0.175), X(gy));
+  ctx.lineTo(X(gx) + X(0.175), X(gy + G.h) - X(0.175));
+  ctx.lineTo(X(gx + G.w) - X(0.175), X(gy + G.h) - X(0.175));
+  ctx.lineTo(X(gx + G.w) - X(0.175), X(gy));
+  ctx.stroke();
+}
+
+async function exportPNG(){
+  if(!items.length || busy) return;
+  const dir = await pickDir();                    // 先にフォルダを聞く
+  if(dir === 'cancel') return;
+  busy = true; $('btnPng').disabled = true;
+  const L = computeLayout();
+  const base = (S.title || 'storyboard').replace(/[\\/:*?"<>|]/g, '_');
+  const st = $('status');
+  const keep = st.innerHTML;
+  try{
+    for(let p = 0; p < L.pages; p++){
+      st.innerHTML = 'PNGを書き出しています… <b>' + (p+1) + ' / ' + L.pages + '</b>';
+      await new Promise(r => setTimeout(r, 20));
+      const cv = drawPage(p, L, S.dpi);
+      const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      const name = base + '_p' + String(p+1).padStart(2,'0') + '.png';
+      cv.width = cv.height = 0;
+      if(dir){
+        await writeInDir(dir, name, blob);
+      }else{
+        download(blob, name);
+        await new Promise(r => setTimeout(r, 450));   // 連続保存の間合い
+      }
+    }
+    if(dir){
+      st.innerHTML = '書き出しました： <b>' + dir.name + '</b>（' + L.pages + ' ページ）';
+      await new Promise(r => setTimeout(r, 2500));
+    }
+  }catch(err){
+    alert('書き出しに失敗しました。解像度を下げてもう一度お試しください。');
+  }
+  st.innerHTML = keep;
+  busy = false; $('btnPng').disabled = false;
+}
+
+/* ============================================================
+   保存・読み込み（記入内容と設定のみ。画像は毎回読み込み直し）
+   ============================================================ */
+let saveTimer = null;
+function saveSoon(){ clearTimeout(saveTimer); saveTimer = setTimeout(save, 500); }
+
+function save(){
+  const entries = {};
+  items.forEach(i => {
+    if(i.kind === 'solid') return;
+    if(i.cutNo || i.sec || i.frm || hasPct(i) || i.note || i.caption)
+      entries[i.name] = {cutNo:i.cutNo, sec:i.sec, frm:i.frm,
+                         pctA:i.pctA, pct:i.pct, pctB:i.pctB,
+                         note:i.note, caption:i.caption};
+  });
+  try{
+    localStorage.setItem(STORE, JSON.stringify({settings:S, entries}));
+  }catch(err){ /* 保存できなくても動作は続ける */ }
+}
+
+function loadStore(){
+  try{ return JSON.parse(localStorage.getItem(STORE)) || {}; }catch(err){ return {}; }
+}
+
+function restoreSettings(){
+  const d = loadStore();
+  if(!d.settings) return;
+  Object.assign(S, d.settings);
+  delete S.showDur; delete S.numbering;
+  $('mode').value = S.mode;
+  $('title').value = S.title;
+  $('version').value = S.version;
+  $('date').value = S.date;
+  $('author').value = S.author;
+  $('fps').value = S.fps;
+  $('cols').value = S.cols === 'auto' ? 0 : S.cols;
+  $('capRatio').value = Math.round(S.capRatio*100);
+  $('margin').value = S.margin;
+  $('gap').value = S.gap;
+  $('paper').value = S.paper;
+  $('paperCustom').value = S.paperCustom;
+  $('frameBg').value = S.frameBg;
+  $('matte').value = S.matte;
+  $('hueDir').value = S.hueDir;
+  $('showGraph').checked = S.showGraph;
+  $('ptMode').value = S.ptMode;
+  $('notePt').value = S.notePt;
+  $('fontSize').value = S.fontSize;
+  $('showCut').checked = S.showCut;
+  $('showTime').checked = S.showTime;
+  $('showName').checked = S.showName;
+  $('ruled').checked = S.ruled;
+  $('zoom').value = S.zoom;
+  $('dpi').value = S.dpi;
+  $('saveTo').value = S.saveTo;
+}
+
+/* v1.1 までの "尺"（1+12 や 36 の文字列）を秒＋フレームに読み替える */
+function parseOldDur(dur){
+  if(typeof dur !== 'string' || !dur.trim()) return null;
+  const m = dur.match(/^\s*(\d+)\s*[+:]\s*(\d+)\s*$/);
+  if(m) return {sec:m[1], frm:m[2]};
+  if(/^\s*\d+\s*$/.test(dur)) return {sec:'0', frm:dur.trim()};
+  return null;
+}
+
+/* ============================================================
+   操作の割り当て
+   ============================================================ */
+let renderTimer = null;
+function renderSoon(){ clearTimeout(renderTimer); renderTimer = setTimeout(render, 70); }
+
+$('btnAdd').onclick = () => $('file').click();
+$('file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+$('btnBlack').onclick = () => addSolid('#000000', '黒ベタ');
+$('btnWhite').onclick = () => addSolid('#ffffff', '白ベタ');
+
+$('btnSort').onclick = () => { items.sort(naturalSort); render(); };
+/* 通し番号を振り直す。
+   末尾が _数字 の枝番は残し、同じ親番号が続く間は本番号を据え置く
+   （1 / 2_1 / 2_2 / 3 → 1 / 2_1 / 2_2 / 3） */
+$('btnRenum').onclick = () => {
+  let n = 0, prevBase = null;
+  items.forEach(it => {
+    const m = String(it.cutNo || '').match(/^(.+)_(\d+)$/);
+    const base = m ? m[1] : null;
+    const suf  = m ? m[2] : '';
+    if(!(suf && base !== null && base === prevBase)) n++;
+    prevBase = base;
+    it.cutNo = suf ? n + '_' + suf : String(n);
+  });
+  render();
+};
+
+$('btnClear').onclick = () => {
+  if(!items.length || !confirm('読み込んだ画像と記入内容をすべて消します。よろしいですか？')) return;
+  items = []; render();
+};
+
+$('btnPrint').onclick = () => window.print();
+$('btnPng').onclick = exportPNG;
+
+$('mode').onchange = e => { S.mode = e.target.value; render(); };
+
+$('title').oninput = e => { S.title = e.target.value;
+  document.querySelectorAll('.page-head .title').forEach(el => el.textContent = S.title); saveSoon(); };
+
+const metaInput = key => e => {
+  S[key] = e.target.value;
+  document.querySelectorAll('.page-head .meta').forEach(el => el.textContent = metaText());
+  saveSoon();
+};
+$('version').oninput = metaInput('version');
+$('date').oninput    = metaInput('date');
+$('author').oninput  = metaInput('author');
+
+/* フレームレートを変えても、各コマの合計フレーム数は保ったまま割り振り直す */
+$('fps').onchange = e => {
+  const old = S.fps;
+  const totals = items.map(it => (Number(it.sec)||0)*old + (Number(it.frm)||0));
+  S.fps = Number(e.target.value);
+  items.forEach((it, i) => {
+    if(it.sec === '' && it.frm === '') return;
+    it.sec = String(Math.floor(totals[i] / S.fps));
+    it.frm = String(totals[i] % S.fps);
+  });
+  render();
+};
+
+$('cols').oninput = e => {
+  const v = Number(e.target.value);
+  S.cols = v === 0 ? 'auto' : v;
+  $('colVal').textContent = v === 0 ? '自動' : v + ' 列';
+  renderSoon();
+};
+$('capRatio').oninput  = e => { S.capRatio = e.target.value/100; renderSoon(); };
+$('margin').onchange   = e => { S.margin = Number(e.target.value); render(); };
+$('gap').onchange      = e => { S.gap = Number(e.target.value); render(); };
+$('paper').onchange    = e => { S.paper = e.target.value; render(); };
+$('paperCustom').oninput = e => { S.paperCustom = e.target.value; if(S.paper === 'custom') renderSoon(); };
+$('frameBg').onchange  = e => { S.frameBg = e.target.value; render(); };
+$('matte').onchange    = e => { S.matte = Number(e.target.value); render(); };
+$('hueDir').onchange   = e => { S.hueDir = e.target.value; render(); };
+$('showGraph').onchange = e => { S.showGraph = e.target.checked; render(); };
+/* 置き方を変えたとき、すでに入れた値を引き継ぐ */
+$('ptMode').onchange = e => {
+  const to = e.target.value;
+  items.forEach(it => {
+    if(to === 'center'){
+      if(it.pct === '') it.pct = it.pctA || it.pctB || '';
+    }else if(to === 'edges'){
+      if(it.pctA === '' && it.pctB === '' && it.pct !== ''){
+        it.pctA = it.pct; it.pctB = it.pct;
+      }
+    }
+  });
+  S.ptMode = to;
+  render();
+};
+$('notePt').onchange   = e => { S.notePt = Number(e.target.value); render(); };
+$('fontSize').onchange = e => { S.fontSize = Number(e.target.value); render(); };
+$('showCut').onchange  = e => { S.showCut = e.target.checked; render(); };
+$('showTime').onchange = e => { S.showTime = e.target.checked; render(); };
+$('showName').onchange = e => { S.showName = e.target.checked; render(); };
+$('ruled').onchange    = e => { S.ruled = e.target.checked; render(); };
+$('zoom').onchange     = e => { S.zoom = e.target.value; applyZoom(); save(); };
+$('dpi').onchange      = e => { S.dpi = Number(e.target.value); save(); };
+$('saveTo').onchange   = e => { S.saveTo = e.target.value; save(); };
+
+/* ファイル名に使えない文字を落とす */
+function safeName(s){ return String(s).replace(/[\\/:*?"<>|]/g, '_').trim(); }
+
+$('btnExport').onclick = async () => {
+  const suggest = safeName([S.title || 'storyboard', S.version, S.date]
+    .filter(Boolean).join('_')) || 'storyboard';
+
+  const handle = await pickFile(suggest + '.json', 'JSON', 'application/json', '.json');
+  if(handle === 'cancel') return;
+  let name = handle ? handle.name : null;
+  if(!handle){                                     // 保存ダイアログが使えない環境
+    const input = prompt('ファイル名を入力してください', suggest);
+    if(input === null) return;
+    name = safeName(input) || suggest;
+    if(!/\.json$/i.test(name)) name += '.json';
+  }
+
+  const data = {
+    version:'2.3.1+vconte', title:S.title, sheetVersion:S.version, date:S.date, author:S.author,
+    fps:S.fps, settings:S,
+    sheets:items.map((i, idx) => ({
+      index:idx, kind:i.kind, color:i.color, name:i.name,
+      cutNo:i.cutNo, sec:i.sec, frm:i.frm, frames:totalFrames(i),
+      pctA:i.pctA, pct:i.pct, pctB:i.pctB, note:i.note, caption:i.caption
+    }))
+  };
+  await writeFile(handle,
+    new Blob([JSON.stringify(data, null, 2)], {type:'application/json'}), name);
+};
+
+$('btnImport').onclick = () => $('jsonFile').click();
+$('jsonFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if(!f) return;
+  try{
+    const d = JSON.parse(await f.text());
+    if(d.title){ S.title = d.title; $('title').value = d.title; }
+    if(d.fps){ S.fps = Number(d.fps); $('fps').value = S.fps; }
+    ['sheetVersion:version', 'date:date', 'author:author'].forEach(pair => {
+      const [from, to] = pair.split(':');
+      if(d[from] !== undefined){ S[to] = d[from]; $(to).value = d[from]; }
+    });
+
+    const sheets = d.sheets || [];
+    const map = {};
+    sheets.filter(s => s.kind !== 'solid').forEach(s => map[s.name] = s);
+    items = items.filter(i => i.kind !== 'solid');     // ベタは記録から作り直す
+    items.forEach(i => {
+      const s = map[i.name]; if(!s) return;
+      if(s.caption !== undefined) i.caption = s.caption;
+      if(s.cutNo   !== undefined) i.cutNo   = s.cutNo;
+      if(s.pct     !== undefined) i.pct     = s.pct || '';
+      if(s.pctA    !== undefined) i.pctA    = s.pctA || '';
+      if(s.pctB    !== undefined) i.pctB    = s.pctB || '';
+      if(s.note    !== undefined) i.note    = s.note || '';
+      if(s.sec !== undefined || s.frm !== undefined){
+        i.sec = s.sec || ''; i.frm = s.frm || '';
+      }else{
+        const old = parseOldDur(s.dur);
+        if(old){ i.sec = old.sec; i.frm = old.frm; splitTime(i); }
+      }
+    });
+    sheets.filter(s => s.kind === 'solid')
+      .sort((a,b) => a.index - b.index)
+      .forEach(s => {
+        const it = blankItem();
+        Object.assign(it, {kind:'solid', color:s.color || '#000000',
+          name:s.name || 'ベタ', cutNo:s.cutNo || '', sec:s.sec || '',
+          frm:s.frm || '', pctA:s.pctA || '', pct:s.pct || '', pctB:s.pctB || '',
+          note:s.note || '', caption:s.caption || ''});
+        items.splice(Math.min(s.index, items.length), 0, it);
+      });
+    render();
+  }catch(err){
+    alert('このファイルは読み込めませんでした。このツールで保存したJSONを選んでください。');
+  }
+};
+
+/* ============================================================
+   簡易Vコンテ
+   各コマの time どおりに画像を切り替えて再生する。
+   time 未入力のコマは1秒として扱う
+   ============================================================ */
+const VC = {open:false, playing:false, loop:false, frame:0, total:0,
+            cuts:[], cur:-1, raf:0, t0:0, f0:0, audio:null, offset:0};
+
+function vcBuild(){
+  VC.cuts = []; let acc = 0;
+  items.forEach((it, i) => {
+    const len = totalFrames(it) || S.fps;        // 未入力は1秒
+    VC.cuts.push({it, i, start:acc, len});
+    acc += len;
+  });
+  VC.total = acc;
+
+  const ticks = $('vcTicks');
+  ticks.innerHTML = VC.cuts.slice(1).map(c =>
+    '<div class="vc-tick" style="left:' + (c.start / VC.total * 100) + '%"></div>').join('');
+}
+
+function vcIndexAt(f){
+  let lo = 0, hi = VC.cuts.length - 1;
+  while(lo < hi){
+    const mid = (lo + hi + 1) >> 1;
+    if(VC.cuts[mid].start <= f) lo = mid; else hi = mid - 1;
+  }
+  return lo;
+}
+
+function vcDraw(){
+  if(!VC.cuts.length) return;
+  const i = vcIndexAt(Math.min(VC.frame, VC.total - 1));
+  const c = VC.cuts[i], it = c.it;
+  if(i !== VC.cur){
+    VC.cur = i;
+    const img = $('vcImg'), solid = $('vcSolid');
+    if(it.kind === 'solid'){
+      img.style.display = 'none';
+      solid.style.display = 'block';
+      solid.style.background = it.color;
+    }else{
+      solid.style.display = 'none';
+      img.style.display = 'block';
+      img.src = it.url;
+    }
+    $('vcLabel').textContent =
+      'CUT ' + (it.cutNo || (i+1)) + '　' + fmtTime(c.len) +
+      '　(' + (i+1) + ' / ' + VC.cuts.length + ')';
+  }
+  $('vcTime').textContent = fmtTime(VC.frame) + '  /  ' + fmtTime(VC.total);
+  const r = VC.total ? VC.frame / VC.total * 100 : 0;
+  $('vcFill').style.width = r + '%';
+  $('vcHead').style.left = r + '%';
+}
+
+function vcSyncAudio(){
+  if(!VC.audio) return;
+  const t = (VC.frame + VC.offset) / S.fps;
+  try{ VC.audio.currentTime = Math.max(0, t); }catch(err){}
+}
+
+function vcTick(){
+  if(!VC.playing) return;
+  let f = VC.f0 + Math.floor((performance.now() - VC.t0) / 1000 * S.fps);
+  if(f >= VC.total){
+    if(VC.loop){ VC.frame = 0; VC.f0 = 0; VC.t0 = performance.now(); vcSyncAudio(); }
+    else { VC.frame = VC.total; vcPause(); vcDraw(); return; }
+  }else{
+    VC.frame = f;
+  }
+  vcDraw();
+  VC.raf = requestAnimationFrame(vcTick);
+}
+
+function vcPlay(){
+  if(!VC.total) return;
+  if(VC.frame >= VC.total) VC.frame = 0;
+  VC.playing = true; VC.f0 = VC.frame; VC.t0 = performance.now();
+  $('vcPlay').textContent = '❚❚';
+  if(VC.audio){ vcSyncAudio(); VC.audio.play().catch(() => {}); }
+  VC.raf = requestAnimationFrame(vcTick);
+}
+function vcPause(){
+  VC.playing = false;
+  cancelAnimationFrame(VC.raf);
+  $('vcPlay').textContent = '▶';
+  if(VC.audio) VC.audio.pause();
+}
+function vcSeek(f){
+  VC.frame = clamp(Math.round(f), 0, VC.total);
+  if(VC.playing){ VC.f0 = VC.frame; VC.t0 = performance.now(); vcSyncAudio(); }
+  vcDraw();
+}
+function vcJumpCut(dir){
+  const i = vcIndexAt(Math.min(VC.frame, VC.total - 1));
+  const c = VC.cuts[i];
+  if(dir < 0) vcSeek(VC.frame > c.start + 2 ? c.start : (i > 0 ? VC.cuts[i-1].start : 0));
+  else vcSeek(i < VC.cuts.length - 1 ? VC.cuts[i+1].start : VC.total);
+}
+
+function vcOpen(){
+  if(!items.length){ alert('先に画像を読み込んでください。'); return; }
+  vcBuild();
+  VC.open = true; VC.frame = 0; VC.cur = -1;
+  $('vc').classList.add('on');
+  vcDraw();
+}
+function vcClose(){
+  vcPause();
+  VC.open = false;
+  $('vc').classList.remove('on');
+}
+
+$('btnVconte').onclick = vcOpen;
+$('vcClose').onclick = vcClose;
+$('vcPlay').onclick = () => VC.playing ? vcPause() : vcPlay();
+$('vcLoop').onclick = () => {
+  VC.loop = !VC.loop;
+  $('vcLoop').classList.toggle('on', VC.loop);
+};
+$('vcTrack').onclick = e => {
+  const r = $('vcTrack').getBoundingClientRect();
+  vcSeek((e.clientX - r.left) / r.width * VC.total);
+};
+$('vcOffset').onchange = e => { VC.offset = Number(e.target.value) || 0; vcSyncAudio(); };
+$('vcAudio').onchange = e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  if(VC.audio){ VC.audio.pause(); URL.revokeObjectURL(VC.audio.src); }
+  VC.audio = new Audio(URL.createObjectURL(f));
+  VC.audio.preload = 'auto';
+  vcSyncAudio();
+};
+
+document.addEventListener('keydown', e => {
+  if(!VC.open) return;
+  if(e.target.tagName === 'INPUT' && e.key !== 'Escape') return;
+  const step = e.shiftKey ? null : 1;
+  if(e.key === ' '){ e.preventDefault(); VC.playing ? vcPause() : vcPlay(); }
+  else if(e.key === 'ArrowLeft'){ e.preventDefault(); step ? vcSeek(VC.frame - 1) : vcJumpCut(-1); }
+  else if(e.key === 'ArrowRight'){ e.preventDefault(); step ? vcSeek(VC.frame + 1) : vcJumpCut(1); }
+  else if(e.key === 'l' || e.key === 'L'){ $('vcLoop').click(); }
+  else if(e.key === 'Escape'){ vcClose(); }
+});
+
+/* ============================================================
+   After Effects 用の書き出し
+   連番画像・読み込みスクリプト(.jsx)・タイムコード表をZIPにまとめる
+   ============================================================ */
+
+/* --- ZIP を作る（無圧縮。PNG/JPEGは既に圧縮済みなので十分） --- */
+function crc32(u8){
+  let t = crc32.table;
+  if(!t){
+    t = crc32.table = new Uint32Array(256);
+    for(let n = 0; n < 256; n++){
+      let c = n;
+      for(let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+  }
+  let crc = 0xFFFFFFFF;
+  for(let i = 0; i < u8.length; i++) crc = (crc >>> 8) ^ t[(crc ^ u8[i]) & 0xFF];
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function makeZip(files){
+  const enc = new TextEncoder();
+  const u16 = v => [v & 255, (v >> 8) & 255];
+  const u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+  const d = new Date();
+  const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+
+  const body = [], dir = [];
+  let offset = 0;
+  files.forEach(f => {
+    const name = enc.encode(f.name);
+    const crc = crc32(f.data);
+    const head = new Uint8Array([].concat(
+      [0x50,0x4b,0x03,0x04], u16(20), u16(0x0800), u16(0),
+      u16(dosTime), u16(dosDate), u32(crc), u32(f.data.length), u32(f.data.length),
+      u16(name.length), u16(0)));
+    body.push(head, name, f.data);
+    dir.push({name, crc, size:f.data.length, offset});
+    offset += head.length + name.length + f.data.length;
+  });
+
+  const cd = [];
+  let cdLen = 0;
+  dir.forEach(c => {
+    const head = new Uint8Array([].concat(
+      [0x50,0x4b,0x01,0x02], u16(20), u16(20), u16(0x0800), u16(0),
+      u16(dosTime), u16(dosDate), u32(c.crc), u32(c.size), u32(c.size),
+      u16(c.name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(c.offset)));
+    cd.push(head, c.name);
+    cdLen += head.length + c.name.length;
+  });
+
+  const end = new Uint8Array([].concat(
+    [0x50,0x4b,0x05,0x06], u16(0), u16(0),
+    u16(files.length), u16(files.length), u32(cdLen), u32(offset), u16(0)));
+
+  return new Blob(body.concat(cd, [end]), {type:'application/zip'});
+}
+
+/* --- 素材の書き出し --- */
+function dataURLtoBytes(url){
+  const head = url.slice(0, url.indexOf(','));
+  const bin = atob(url.slice(url.indexOf(',') + 1));
+  const u8 = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return {bytes:u8, ext:/png/i.test(head) ? 'png' : 'jpg'};
+}
+
+function solidPNG(color, w, h){
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const c = cv.getContext('2d');
+  c.fillStyle = color; c.fillRect(0, 0, w, h);
+  return new Promise(res => cv.toBlob(b =>
+    b.arrayBuffer().then(ab => res(new Uint8Array(ab))), 'image/png'));
+}
+
+function safeTag(s){ return String(s || '').replace(/[^0-9A-Za-z_-]/g, '_').replace(/^_+|_+$/g, ''); }
+
+/* コマの感情％（複数点のときは平均） */
+function pctAvg(it){
+  const v = slotsOf().map(k => it[k]).filter(x => x !== '' && x != null).map(Number);
+  return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+}
+/* AEのラベル色：青(8) 水(14) 緑(9) 黄(2) 赤(1) */
+function aeLabel(p){
+  if(p == null) return 0;
+  return p <= 20 ? 8 : p <= 40 ? 14 : p <= 60 ? 9 : p <= 80 ? 2 : 1;
+}
+
+/* ExtendScript は UTF-8 の扱いが環境で揺れるので、
+   生成する .jsx は ASCII のみにして日本語は \uXXXX に逃がす */
+function jsStr(v){
+  return JSON.stringify(String(v)).replace(/[\u007f-\uffff]/g,
+    c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+}
+
+function buildJSX(D){
+  const L = [];
+  L.push('// Storyboard Sheet -> After Effects');
+  L.push('// generated by storyboard-sheet v2.1  (' + D.stamp + ')');
+  L.push('// How to use: After Effects > File > Scripts > Run Script File...');
+  L.push('');
+  L.push('var DATA = {');
+  L.push('  comp: ' + jsStr(D.comp) + ',');
+  L.push('  fps: ' + D.fps + ', width: ' + D.width + ', height: ' + D.height + ',');
+  L.push('  total: ' + D.total + ',');
+  L.push('  cuts: [');
+  D.cuts.forEach((c, i) => {
+    L.push('    {file:' + jsStr(c.file) + ', cut:' + jsStr(c.cut) +
+           ', frames:' + c.frames + ', label:' + c.label +
+           ', note:' + jsStr(c.note) + '}' + (i < D.cuts.length - 1 ? ',' : ''));
+  });
+  L.push('  ]');
+  L.push('};');
+  L.push('');
+  L.push('(function(){');
+  L.push('  if(app.project === null) app.newProject();');
+  L.push('  var dir = null;');
+  L.push('  try{');
+  L.push('    var here = new File($.fileName).parent;');
+  L.push('    var guess = new Folder(here.fsName + "/images");');
+  L.push('    if(guess.exists) dir = guess;');
+  L.push('  }catch(e){}');
+  L.push('  if(dir === null) dir = Folder.selectDialog(' + jsStr('画像フォルダ（images）を選んでください') + ');');
+  L.push('  if(dir === null) return;');
+  L.push('');
+  L.push('  app.beginUndoGroup(' + jsStr('絵コンテの読み込み') + ');');
+  L.push('  var src = app.project.items.addFolder(DATA.comp + "_src");');
+  L.push('  var dur = Math.max(DATA.total / DATA.fps, 1 / DATA.fps);');
+  L.push('  var comp = app.project.items.addComp(DATA.comp, DATA.width, DATA.height, 1, dur, DATA.fps);');
+  L.push('');
+  L.push('  var missing = [];');
+  L.push('  var t = 0;');
+  L.push('  for(var i = 0; i < DATA.cuts.length; i++){');
+  L.push('    var c = DATA.cuts[i];');
+  L.push('    var len = Math.max(c.frames / DATA.fps, 1 / DATA.fps);');
+  L.push('    var f = new File(dir.fsName + "/" + c.file);');
+  L.push('    if(!f.exists){ missing.push(c.file); t += len; continue; }');
+  L.push('    var io = new ImportOptions(f);');
+  L.push('    io.importAs = ImportAsType.FOOTAGE;');
+  L.push('    var item = app.project.importFile(io);');
+  L.push('    item.parentFolder = src;');
+  L.push('    var lay = comp.layers.add(item, len);');
+  L.push('    lay.startTime = t;');
+  L.push('    lay.name = c.cut;');
+  L.push('    var sc = Math.min(DATA.width / item.width, DATA.height / item.height) * 100;');
+  L.push('    lay.property("Scale").setValue([sc, sc]);');
+  L.push('    if(c.label > 0) lay.label = c.label;');
+  L.push('    lay.moveToEnd();');
+  L.push('    t += len;');
+  L.push('  }');
+  L.push('');
+  L.push('  t = 0;');
+  L.push('  for(var j = 0; j < DATA.cuts.length; j++){');
+  L.push('    var cc = DATA.cuts[j];');
+  L.push('    var txt = cc.cut;');
+  L.push('    if(cc.note !== "") txt += " / " + cc.note;');
+  L.push('    comp.markerProperty.setValueAtTime(t, new MarkerValue(txt));');
+  L.push('    t += Math.max(cc.frames / DATA.fps, 1 / DATA.fps);');
+  L.push('  }');
+  L.push('');
+  L.push('  comp.openInViewer();');
+  L.push('  app.endUndoGroup();');
+  L.push('  if(missing.length > 0) alert(' + jsStr('見つからなかった画像があります：') + ' + "\\n" + missing.join("\\n"));');
+  L.push('})();');
+  return L.join('\n');
+}
+
+function buildCSV(D){
+  const rows = [['cut', 'start_sec', 'start_tc', 'frames', 'sec', 'pct', 'note', 'file']];
+  let t = 0;
+  D.cuts.forEach(c => {
+    rows.push([c.cut, (t / D.fps).toFixed(3), fmtTime(t), c.frames,
+               (c.frames / D.fps).toFixed(3), c.pct == null ? '' : c.pct,
+               (c.note || '').replace(/"/g, '""'), c.file]);
+    t += c.frames;
+  });
+  return '\ufeff' + rows.map(r => r.map(v => '"' + v + '"').join(',')).join('\r\n');
+}
+
+function buildReadme(D){
+  return '\ufeff' + [
+    D.comp + '　After Effects 読み込み一式',
+    '',
+    '■ 中身',
+    '  images/            … カットごとの画像（連番＋カットNo.）',
+    '  ' + D.comp + '_import.jsx  … AE用の読み込みスクリプト',
+    '  timing.csv         … 各カットの開始タイムコードと尺の一覧',
+    '',
+    '■ 使い方',
+    '  1. このZIPをフォルダごと展開します（imagesと.jsxを同じ場所に置いたままにしてください）',
+    '  2. After Effects で ファイル ＞ スクリプト ＞ スクリプトファイルを実行',
+    '  3. ' + D.comp + '_import.jsx を選びます',
+    '',
+    '  imagesフォルダが.jsxの隣にあれば自動で見つけます。',
+    '  移動した場合はフォルダを選ぶダイアログが出ます。',
+    '',
+    '■ できあがるもの',
+    '  ・' + D.width + '×' + D.height + '、' + D.fps + 'fps、全' + D.total + 'フレームのコンポジション',
+    '  ・各カットを1レイヤーとして、timeどおりの位置と長さで配置',
+    '  ・レイヤー名はカットNo.、ラベル色は感情％（青→水→緑→黄→赤）',
+    '  ・カットの頭にコンポマーカー（カットNo.と備考）',
+    '',
+    '■ 補足',
+    '  ・尺を直したいときは、AE上でレイヤーの端を伸縮してください',
+    '  ・スクリプトは1回の操作としてまとめてあるので、取り消し（Cmd+Z）で元に戻せます',
+    '  ・timing.csv は Premiere や Resolve のマーカー作成にも使えます'
+  ].join('\r\n');
+}
+
+async function exportAE(){
+  if(!items.length || busy) return;
+  const suggest = safeTag([S.title || 'storyboard', S.version].filter(Boolean).join('_')) || 'storyboard';
+
+  const handle = await pickFile(suggest + '_AE.zip', 'ZIP', 'application/zip', '.zip');
+  if(handle === 'cancel') return;
+  let base;
+  if(handle){
+    /* 保存ダイアログで付けた名前を、そのままコンポ名にする */
+    base = safeTag(handle.name.replace(/\.zip$/i, '').replace(/_AE$/i, '')) || suggest;
+  }else{
+    const input = prompt('書き出し名を入力してください', suggest);
+    if(input === null) return;
+    base = safeTag(input) || suggest;
+  }
+
+  busy = true; $('btnAE').disabled = true;
+  const st = $('status'); const keep = st.innerHTML;
+  try{
+    const asp = repAspect();
+    const even = v => Math.max(2, Math.round(v / 2) * 2);
+    const width  = asp >= 1 ? 1920 : even(1080 * asp);
+    const height = asp >= 1 ? even(1920 / asp) : 1080;
+
+    const files = [], cuts = [];
+    let total = 0;
+    for(let i = 0; i < items.length; i++){
+      st.innerHTML = '素材を書き出しています… <b>' + (i+1) + ' / ' + items.length + '</b>';
+      await new Promise(r => setTimeout(r, 0));
+      const it = items[i];
+      const frames = totalFrames(it) || S.fps;          // time未入力は1秒
+      const no = safeTag(it.cutNo) || String(i+1);
+      let bytes, ext;
+      if(it.kind === 'solid'){
+        bytes = await solidPNG(it.color, width, height); ext = 'png';
+      }else{
+        const d = dataURLtoBytes(it.url); bytes = d.bytes; ext = d.ext;
+      }
+      const file = String(i+1).padStart(3, '0') + '_' + no + '.' + ext;
+      files.push({name:'images/' + file, data:bytes});
+      const pct = pctAvg(it);
+      cuts.push({file, cut:no, frames, pct, label:aeLabel(pct), note:it.note || ''});
+      total += frames;
+    }
+
+    const D = {comp:base, fps:S.fps, width, height, total, cuts,
+               stamp:[S.version, S.date, S.author].filter(Boolean).join(' ')};
+    const enc = new TextEncoder();
+    files.push({name:base + '_import.jsx', data:enc.encode(buildJSX(D))});
+    files.push({name:'timing.csv',         data:enc.encode(buildCSV(D))});
+    files.push({name:'README.txt',         data:enc.encode(buildReadme(D))});
+
+    st.innerHTML = 'ZIPにまとめています…';
+    await new Promise(r => setTimeout(r, 0));
+    await writeFile(handle, makeZip(files), base + '_AE.zip');
+  }catch(err){
+    alert('書き出しに失敗しました。読み込んだ画像が多すぎる可能性があります。');
+  }
+  st.innerHTML = keep;
+  busy = false; $('btnAE').disabled = false;
+}
+
+$('btnAE').onclick = exportAE;
+
+/* ドラッグ＆ドロップで画像を追加 */
+document.addEventListener('dragover', e => {
+  if(![...e.dataTransfer.types].includes('Files')) return;
+  e.preventDefault(); document.body.classList.add('dropping');
+});
+document.addEventListener('dragleave', e => {
+  if(e.relatedTarget === null) document.body.classList.remove('dropping');
+});
+document.addEventListener('drop', e => {
+  if(![...e.dataTransfer.types].includes('Files')) return;
+  e.preventDefault(); document.body.classList.remove('dropping');
+  addFiles(e.dataTransfer.files);
+});
+
+window.addEventListener('resize', applyZoom);
+
+restoreSettings();
+/* 保存ダイアログに対応していないブラウザでは選択肢を伏せる */
+if(typeof window.showSaveFilePicker !== 'function'){
+  S.saveTo = 'download';
+  const sel = $('saveTo');
+  sel.value = 'download';
+  sel.querySelector('option[value="ask"]').disabled = true;
+  sel.title = 'このブラウザは保存先の指定に対応していません';
+}
+if(!S.date){
+  const t = new Date();
+  S.date = t.getFullYear() + '-' + String(t.getMonth()+1).padStart(2,'0') +
+           '-' + String(t.getDate()).padStart(2,'0');
+  $('date').value = S.date;
+}
+render();
+</script>
+<div class="update" id="pwaUpdate">
+  新しいバージョンがあります
+  <button class="primary" id="pwaReload">更新する</button>
+</div>
+
+<script>
+/* ============================================================
+   PWA：サービスワーカーの登録と更新のお知らせ
+   file:// で開いたときは何もしない（従来どおり単体HTMLとして動く）
+   ============================================================ */
+(function(){
+  if(!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if(reloading) return;
+    reloading = true;
+    location.reload();
+  });
+  window.addEventListener('load', async () => {
+    try{
+      const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./'});
+      const show = w => {
+        const bar = document.getElementById('pwaUpdate');
+        bar.classList.add('on');
+        document.getElementById('pwaReload').onclick = () => w.postMessage('SKIP_WAITING');
+      };
+      if(reg.waiting && navigator.serviceWorker.controller) show(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        if(!w) return;
+        w.addEventListener('statechange', () => {
+          if(w.state === 'installed' && navigator.serviceWorker.controller) show(w);
+        });
+      });
+      /* 開きっぱなしでも1時間ごとに更新を確認する */
+      setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+    }catch(err){ /* 登録できなくてもアプリ自体は動く */ }
+  });
+})();
+</script>
+</body>
+</html>
