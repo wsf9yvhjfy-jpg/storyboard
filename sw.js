@@ -3,7 +3,7 @@
    アプリを更新したら VERSION を書き換えること。
    書き換えないと、利用者の端末に古いファイルが残り続けます。
    ============================================================ */
-const VERSION = 'v2.3.1';
+const VERSION = 'v2.4';
 const PREFIX  = 'storyboard-';          /* 同じ github.io の kouban・gantchart と混ざらないための名札 */
 const CACHE   = PREFIX + VERSION;
 
@@ -46,15 +46,21 @@ self.addEventListener('fetch', e => {
   if (!url.pathname.startsWith(new URL(self.registration.scope).pathname)) return;
 
   /* ページ本体：ネットにつながっていれば最新を、つながらなければ保存分を出す */
+  /* ブラウザ側に古い版が残っていても、毎回サーバーに新しい版がないか確かめる。
+     6秒待っても返事がなければ、保存してある版で起動する */
   if (req.mode === 'navigate') {
     e.respondWith((async () => {
+      const c = await caches.open(CACHE);
       try {
-        const res = await fetch(req);
-        const c = await caches.open(CACHE);
-        c.put('./index.html', res.clone());
+        let res = await Promise.race([
+          fetch(new Request(req.url, {cache:'no-cache', credentials:'same-origin'})),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000))
+        ]);
+        if (res.redirected) res = await fetch(req);
+        else if (res.ok) await c.put('./index.html', res.clone());
         return res;
       } catch (err) {
-        return (await caches.match('./index.html')) || (await caches.match('./'));
+        return (await c.match('./index.html')) || (await c.match('./')) || Response.error();
       }
     })());
     return;

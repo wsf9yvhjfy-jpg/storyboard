@@ -2,8 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ストーリーボードシート v2.3.1 ＋Vコンテ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>ストーリーボードシート v2.4 ＋Vコンテ</title>
 <!-- PWA -->
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#2e3238">
@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
 /* ============================================================
-   ストーリーボードシート v2.3.1 ＋Vコンテ
+   ストーリーボードシート v2.4 ＋Vコンテ
    A4横のコンタクトシートを作る単体HTMLツール
    ============================================================ */
 
@@ -30,13 +30,21 @@
 }
 
 *{box-sizing:border-box;}
-html,body{margin:0;padding:0;}
+html,body{margin:0;padding:0;height:100%;}
 body{
   background:var(--bench);
   color:var(--text);
   font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
   font-size:13px;
   line-height:1.5;
+  /* 画面は動かさず、用紙の表示域（#stackWrap）だけをスクロール・拡大する */
+  display:flex; flex-direction:column;
+  height:100vh; height:100dvh; overflow:hidden;
+}
+.bar,.status{flex:0 0 auto;}
+#stackWrap{
+  flex:1 1 auto; min-height:0;
+  overflow:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
 }
 
 /* ---------- 操作パネル ---------- */
@@ -247,6 +255,37 @@ body.dropping .empty{border-color:var(--aimark);color:var(--text);}
 }
 .vc-hint{font-size:11px;color:#6d767e;}
 
+/* ---------- ピンチ操作 ----------
+   画面全体の拡大はさせない。用紙の部分のピンチはアプリ側で受け取って表示倍率を変える */
+html{touch-action:pan-x pan-y;}
+
+
+/* ---------- 使い方 ---------- */
+.bar .helpbtn{margin-left:auto;}
+.filename{font-size:11px;color:var(--text-dim);max-width:200px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;align-self:center;}
+dialog.help{
+  width:min(720px, calc(100vw - 32px)); max-height:calc(100vh - 48px);
+  padding:0; border:1px solid var(--line); border-radius:8px;
+  background:#2a2e33; color:var(--text); box-shadow:0 10px 40px rgba(0,0,0,.5);
+}
+dialog.help::backdrop{background:rgba(0,0,0,.5);}
+.help-body{padding:20px 24px 8px; overflow:auto; max-height:calc(100vh - 140px);}
+.help h2{margin:0 0 14px; font-size:16px; font-weight:600;}
+.help h3{margin:20px 0 6px; font-size:13px; font-weight:600; color:#cfd6dc;}
+.help p,.help li{font-size:12.5px; line-height:1.8; color:#c3cad0;}
+.help ul{margin:0; padding-left:1.2em;}
+.help p{margin:0 0 6px;}
+.help kbd{
+  font:inherit; font-size:11px; padding:0 5px; border:1px solid var(--line);
+  border-radius:3px; background:#1f2226; color:var(--text);
+}
+.help-foot{
+  display:flex; align-items:center; gap:10px; padding:12px 24px 16px;
+  border-top:1px solid var(--line);
+}
+.help-foot .ver{font-size:11px; color:var(--text-dim); margin-right:auto;}
+
 /* ---------- 更新のお知らせ（PWA） ---------- */
 .update{
   position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:200;
@@ -260,7 +299,9 @@ body.dropping .empty{border-color:var(--aimark);color:var(--text);}
 /* ---------- 印刷 ---------- */
 @page{ size:A4 landscape; margin:0; }
 @media print{
-  body{background:#fff;}
+  html,body{height:auto !important;}
+  body{background:#fff; display:block; overflow:visible;}
+  #stackWrap{overflow:visible; height:auto;}
   .bar,.status,.empty{display:none !important;}
   .stack{padding:0;gap:0;zoom:1 !important;}
   .page{box-shadow:none;break-after:page;page-break-after:always;}
@@ -268,6 +309,7 @@ body.dropping .empty{border-color:var(--aimark);color:var(--text);}
   .frame .del{display:none;}
   .vc{display:none !important;}
   .update{display:none !important;}
+  dialog.help{display:none !important;}
   .graphband .note:hover{background:transparent;}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
 }
@@ -276,7 +318,8 @@ body.dropping .empty{border-color:var(--aimark);color:var(--text);}
 <body>
 
 <div class="bar">
-  <h1>ストーリーボードシート <small>v2.3.1 ＋Vコンテ</small></h1>
+  <h1>ストーリーボードシート <small>v2.4 ＋Vコンテ</small></h1>
+  <button class="helpbtn quiet" id="btnHelp">使い方</button>
 
   <div class="grp">
     <span>モード</span>
@@ -446,15 +489,23 @@ body.dropping .empty{border-color:var(--aimark);color:var(--text);}
         <option value="300" selected>300 dpi</option>
         <option value="600">600 dpi</option>
       </select>
-      <button class="quiet" id="btnExport">記入内容を保存</button>
-      <button class="quiet" id="btnImport">記入内容を読み込み</button>
-      <input type="file" id="jsonFile" accept="application/json" hidden>
+    </div>
+  </div>
+
+  <div class="grp">
+    <span>ファイル（.storyboard）</span>
+    <div class="row">
+      <button class="primary" id="btnSave" title="画像も含めて1つのファイルに保存します（⌘S）">保存</button>
+      <button id="btnSaveAs">別名で保存</button>
+      <button id="btnOpen" title="⌘O">開く</button>
+      <input type="file" id="docFile" hidden>
+      <span class="filename" id="docName">未保存</span>
     </div>
   </div>
 </div>
 
 <div class="status" id="status"></div>
-<div class="stack" id="stack"></div>
+<div id="stackWrap"><div class="stack" id="stack"></div></div>
 
 <div class="vc" id="vc">
   <div class="vc-stage">
@@ -1108,10 +1159,28 @@ function graphSVG(G, uid){
          '<defs>' + defs + '</defs>' + body + '</svg>';
 }
 
+function syncZoomSelect(){
+  const sel = $('zoom');
+  let opt = document.getElementById('zoomCustom');
+  const fixed = [...sel.options].some(o => o.id !== 'zoomCustom' && o.value === String(S.zoom));
+  if(fixed){
+    if(opt) opt.remove();
+  }else{
+    if(!opt){
+      opt = document.createElement('option');
+      opt.id = 'zoomCustom';
+      sel.appendChild(opt);
+    }
+    opt.value = String(S.zoom);
+    opt.textContent = Math.round(Number(S.zoom) * 100) + '%';
+  }
+  sel.value = String(S.zoom);
+}
+
 function applyZoom(){
   const stack = $('stack');
   if(S.zoom === 'fit'){
-    const avail = document.documentElement.clientWidth - 56;
+    const avail = $('stackWrap').clientWidth - 40;
     stack.style.zoom = Math.min(1, avail / (PAGE_W * MM));
   }else{
     stack.style.zoom = S.zoom;
@@ -1459,6 +1528,10 @@ function restoreSettings(){
   if(!d.settings) return;
   Object.assign(S, d.settings);
   delete S.showDur; delete S.numbering;
+  applySettingsToUI();
+}
+
+function applySettingsToUI(){
   $('mode').value = S.mode;
   $('title').value = S.title;
   $('version').value = S.version;
@@ -1482,7 +1555,7 @@ function restoreSettings(){
   $('showTime').checked = S.showTime;
   $('showName').checked = S.showName;
   $('ruled').checked = S.ruled;
-  $('zoom').value = S.zoom;
+  syncZoomSelect();
   $('dpi').value = S.dpi;
   $('saveTo').value = S.saveTo;
 }
@@ -1595,46 +1668,134 @@ $('showCut').onchange  = e => { S.showCut = e.target.checked; render(); };
 $('showTime').onchange = e => { S.showTime = e.target.checked; render(); };
 $('showName').onchange = e => { S.showName = e.target.checked; render(); };
 $('ruled').onchange    = e => { S.ruled = e.target.checked; render(); };
-$('zoom').onchange     = e => { S.zoom = e.target.value; applyZoom(); save(); };
+$('zoom').onchange     = e => { S.zoom = e.target.value; applyZoom(); syncZoomSelect(); save(); };
 $('dpi').onchange      = e => { S.dpi = Number(e.target.value); save(); };
 $('saveTo').onchange   = e => { S.saveTo = e.target.value; save(); };
 
 /* ファイル名に使えない文字を落とす */
 function safeName(s){ return String(s).replace(/[\\/:*?"<>|]/g, '_').trim(); }
 
-$('btnExport').onclick = async () => {
-  const suggest = safeName([S.title || 'storyboard', S.version, S.date]
-    .filter(Boolean).join('_')) || 'storyboard';
+/* ============================================================
+   .storyboard ファイル
+   画像も含めて丸ごと1つのファイルに入れる。中身はテキスト（JSON）
+   ============================================================ */
+const DOC_EXT  = '.storyboard';
+const DOC_MIME = 'application/x-storyboard';
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+              (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let docHandle = null;          /* 開いた・保存したファイル（Chrome のみ） */
+let docName = '';
 
-  const handle = await pickFile(suggest + '.json', 'JSON', 'application/json', '.json');
-  if(handle === 'cancel') return;
-  let name = handle ? handle.name : null;
-  if(!handle){                                     // 保存ダイアログが使えない環境
-    const input = prompt('ファイル名を入力してください', suggest);
-    if(input === null) return;
-    name = safeName(input) || suggest;
-    if(!/\.json$/i.test(name)) name += '.json';
-  }
+function setDocName(n){
+  docName = n || '';
+  $('docName').textContent = docName || '未保存';
+  $('docName').title = docName;
+}
 
-  const data = {
-    version:'2.3.1+vconte', title:S.title, sheetVersion:S.version, date:S.date, author:S.author,
-    fps:S.fps, settings:S,
-    sheets:items.map((i, idx) => ({
-      index:idx, kind:i.kind, color:i.color, name:i.name,
-      cutNo:i.cutNo, sec:i.sec, frm:i.frm, frames:totalFrames(i),
-      pctA:i.pctA, pct:i.pct, pctB:i.pctB, note:i.note, caption:i.caption
+function buildDoc(){
+  return {
+    format:'storyboard', formatVersion:1, app:'2.4',
+    savedAt:new Date().toISOString(),
+    settings:Object.assign({}, S),
+    cuts:items.map(i => ({
+      kind:i.kind, name:i.name, color:i.color || '', w:i.w, h:i.h,
+      cutNo:i.cutNo, sec:i.sec, frm:i.frm,
+      pctA:i.pctA, pct:i.pct, pctB:i.pctB, note:i.note, caption:i.caption,
+      image:i.kind === 'image' ? i.url : ''
     }))
   };
-  await writeFile(handle,
-    new Blob([JSON.stringify(data, null, 2)], {type:'application/json'}), name);
-};
+}
 
-$('btnImport').onclick = () => $('jsonFile').click();
-$('jsonFile').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = '';
-  if(!f) return;
+function suggestName(){
+  return safeName([S.title || 'storyboard', S.version, S.date].filter(Boolean).join('_')) || 'storyboard';
+}
+
+async function saveDoc(asNew){
+  if(!items.length && !confirm('コマがありません。設定だけを保存しますか？')) return;
+  let handle = asNew ? null : docHandle;
+  let name = handle ? handle.name : null;
+
+  if(!handle && canPickFile()){
+    try{
+      handle = await window.showSaveFilePicker({
+        suggestedName:(docName || suggestName() + DOC_EXT),
+        types:[{description:'StoryBoard', accept:{[DOC_MIME]:[DOC_EXT]}}]
+      });
+      name = handle.name;
+    }catch(err){
+      if(err && err.name === 'AbortError') return;
+      handle = null;
+    }
+  }
+  if(!handle){
+    const input = prompt('ファイル名を入力してください', (docName || suggestName()).replace(/\.storyboard$/i, ''));
+    if(input === null) return;
+    name = (safeName(input) || suggestName()).replace(/\.storyboard$/i, '') + DOC_EXT;
+  }
+
+  const st = $('status'); const keep = st.innerHTML;
+  st.innerHTML = '保存しています…';
   try{
-    const d = JSON.parse(await f.text());
+    const blob = new Blob([JSON.stringify(buildDoc())],
+      {type:handle ? DOC_MIME : 'application/octet-stream'});   /* iPad で拡張子が変わらないように */
+    if(handle){
+      const w = await handle.createWritable();
+      await w.write(blob); await w.close();
+      docHandle = handle;
+    }else{
+      download(blob, name);
+    }
+    setDocName(name);
+    st.innerHTML = '保存しました： <b>' + name + '</b>';
+    setTimeout(() => { if(st.innerHTML.startsWith('保存しました')) st.innerHTML = keep; }, 2500);
+  }catch(err){
+    st.innerHTML = keep;
+    alert('保存できませんでした。');
+  }
+}
+
+/* 開く。.storyboard は丸ごと置き換え、以前の記入内容 JSON は今のコマに重ねる */
+async function openDocFile(file, handle){
+  let d;
+  try{ d = JSON.parse(await file.text()); }
+  catch(err){ alert('このファイルは読み込めませんでした。.storyboard か、このツールで保存した JSON を選んでください。'); return; }
+
+  if(d && d.format === 'storyboard'){
+    if(items.length && !confirm('いまのシートを閉じて「' + file.name + '」を開きます。よろしいですか？')) return;
+    const st = $('status'); st.innerHTML = '開いています…';
+    const next = [];
+    for(const c of (d.cuts || [])){
+      const it = blankItem();
+      Object.assign(it, {
+        kind:c.kind === 'solid' ? 'solid' : 'image', name:c.name || '', color:c.color || '',
+        cutNo:c.cutNo || '', sec:c.sec || '', frm:c.frm || '',
+        pctA:c.pctA || '', pct:c.pct || '', pctB:c.pctB || '',
+        note:c.note || '', caption:c.caption || ''
+      });
+      if(it.kind === 'image' && c.image){
+        it.url = c.image;
+        it.el = new Image();
+        const dim = await new Promise(res => {
+          it.el.onload = () => res({w:it.el.naturalWidth, h:it.el.naturalHeight});
+          it.el.onerror = () => res({w:c.w || 16, h:c.h || 9});
+          it.el.src = c.image;
+        });
+        it.w = dim.w; it.h = dim.h;
+      }
+      next.push(it);
+    }
+    const keepLocal = {zoom:S.zoom, saveTo:S.saveTo, dpi:S.dpi};
+    Object.assign(S, d.settings || {}, keepLocal);   /* 表示倍率などは端末ごとの設定のまま */
+    applySettingsToUI();
+    items = next;
+    docHandle = handle || null;
+    setDocName(file.name);
+    render();
+    return;
+  }
+
+  /* 以前の版の記入内容 JSON */
+  try{
     if(d.title){ S.title = d.title; $('title').value = d.title; }
     if(d.fps){ S.fps = Number(d.fps); $('fps').value = S.fps; }
     ['sheetVersion:version', 'date:date', 'author:author'].forEach(pair => {
@@ -1673,9 +1834,149 @@ $('jsonFile').onchange = async e => {
       });
     render();
   }catch(err){
-    alert('このファイルは読み込めませんでした。このツールで保存したJSONを選んでください。');
+    alert('このファイルは読み込めませんでした。.storyboard か、このツールで保存した JSON を選んでください。');
   }
+}
+
+async function openDoc(){
+  if(typeof window.showOpenFilePicker === 'function'){
+    try{
+      const [h] = await window.showOpenFilePicker({
+        multiple:false,
+        types:[{description:'StoryBoard', accept:{[DOC_MIME]:[DOC_EXT], 'application/json':['.json']}}]
+      });
+      await openDocFile(await h.getFile(), /\.storyboard$/i.test(h.name) ? h : null);
+      return;
+    }catch(err){
+      if(err && err.name === 'AbortError') return;
+    }
+  }
+  $('docFile').click();
+}
+
+/* iPad は独自の拡張子を選べなくなることがあるので、絞り込みをかけない */
+if(!isIOS) $('docFile').setAttribute('accept', DOC_EXT + ',.json');
+$('docFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if(f) await openDocFile(f, null);
 };
+$('btnSave').onclick   = () => saveDoc(false);
+$('btnSaveAs').onclick = () => saveDoc(true);
+$('btnOpen').onclick   = openDoc;
+
+document.addEventListener('keydown', e => {
+  if(!(e.metaKey || e.ctrlKey) || (typeof VC !== 'undefined' && VC.open)) return;
+  const k = e.key.toLowerCase();
+  if(k === 's'){ e.preventDefault(); saveDoc(e.shiftKey); }
+  else if(k === 'o'){ e.preventDefault(); openDoc(); }
+});
+
+/* Mac・PC で .storyboard をダブルクリックして開いたとき（インストール済みの Chrome） */
+if('launchQueue' in window){
+  window.launchQueue.setConsumer(async params => {
+    if(!params.files || !params.files.length) return;
+    const h = params.files[0];
+    await openDocFile(await h.getFile(), h);
+  });
+}
+
+/* ============================================================
+   ピンチ操作
+   画面全体の拡大は止め、用紙の部分でのピンチを表示倍率に置き換える。
+   指の下にあった場所が、拡大・縮小のあとも指の下に残るようにする
+   ============================================================ */
+const Z_MIN = 0.2, Z_MAX = 4;
+const liveZoom = () => parseFloat($('stack').style.zoom) || 1;
+const inStack = el => !!(el && el.closest && el.closest('#stackWrap'));
+
+function anchorPage(cx, cy){
+  const hit = document.elementFromPoint(cx, cy);
+  const pg = hit && hit.closest && hit.closest('.page');
+  if(pg) return pg;
+  let best = null, bd = Infinity;
+  document.querySelectorAll('#stack .page').forEach(p => {
+    const r = p.getBoundingClientRect();
+    const d = cy < r.top ? r.top - cy : cy > r.bottom ? cy - r.bottom : 0;
+    if(d < bd){ bd = d; best = p; }
+  });
+  return best;
+}
+
+function zoomAt(z, cx, cy){
+  z = clamp(z, Z_MIN, Z_MAX);
+  const stack = $('stack');
+  if(Math.abs(z - liveZoom()) < 0.002) return;
+  const pg = anchorPage(cx, cy);
+  if(!pg){ stack.style.zoom = z; return; }
+  const a = pg.getBoundingClientRect();
+  const fx = (cx - a.left) / a.width, fy = (cy - a.top) / a.height;
+  stack.style.zoom = z;
+  const b = pg.getBoundingClientRect();
+  $('stackWrap').scrollBy(b.left + fx * b.width - cx, b.top + fy * b.height - cy);
+}
+
+function commitZoom(){
+  S.zoom = String(Math.round(liveZoom() * 100) / 100);
+  syncZoomSelect();
+  save();
+}
+
+/* iPad などのタッチ：2本指で拡大・縮小とスクロール */
+let pinch = null;
+const touchDist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+const touchMid  = (a, b) => ({x:(a.clientX + b.clientX) / 2, y:(a.clientY + b.clientY) / 2});
+
+document.addEventListener('touchstart', e => {
+  if(e.touches.length !== 2 || VC.open) return;
+  if(!inStack(e.target)) { e.preventDefault(); return; }    /* 操作パネル上のピンチは何もしない */
+  const [a, b] = e.touches, m = touchMid(a, b);
+  pinch = {d0:touchDist(a, b) || 1, z0:liveZoom(), x:m.x, y:m.y};
+  e.preventDefault();
+}, {passive:false});
+
+document.addEventListener('touchmove', e => {
+  if(!pinch || e.touches.length !== 2) return;
+  e.preventDefault();
+  const [a, b] = e.touches, m = touchMid(a, b);
+  $('stackWrap').scrollBy(pinch.x - m.x, pinch.y - m.y);   /* 2本指で動かした分だけスクロール */
+  pinch.x = m.x; pinch.y = m.y;
+  zoomAt(pinch.z0 * touchDist(a, b) / pinch.d0, m.x, m.y);
+}, {passive:false});
+
+const endPinch = e => {
+  if(pinch && e.touches.length < 2){ pinch = null; commitZoom(); }
+};
+document.addEventListener('touchend', endPinch);
+document.addEventListener('touchcancel', endPinch);
+
+/* Safari のジェスチャー。iPad では上のタッチ処理に任せて止めるだけ、
+   Mac のトラックパッドではここで拡大・縮小する */
+let gpinch = null;
+document.addEventListener('gesturestart', e => {
+  e.preventDefault();
+  if(navigator.maxTouchPoints > 0 || VC.open || !inStack(e.target)) return;
+  gpinch = {z0:liveZoom()};
+});
+document.addEventListener('gesturechange', e => {
+  e.preventDefault();
+  if(gpinch) zoomAt(gpinch.z0 * e.scale, e.clientX, e.clientY);
+});
+document.addEventListener('gestureend', e => {
+  e.preventDefault();
+  if(gpinch){ gpinch = null; commitZoom(); }
+});
+
+/* Chrome のトラックパッドのピンチ（Ctrl＋スクロールとして届く） */
+let wheelTimer = null;
+window.addEventListener('wheel', e => {
+  if(!e.ctrlKey || VC.open) return;
+  e.preventDefault();
+  if(!inStack(e.target)) return;
+  /* マウスのホイール1目盛りで大きく動きすぎないよう、1回の量に上限をつける */
+  zoomAt(liveZoom() * Math.exp(-clamp(e.deltaY, -25, 25) / 100), e.clientX, e.clientY);
+  clearTimeout(wheelTimer);
+  wheelTimer = setTimeout(commitZoom, 250);
+}, {passive:false});
 
 /* ============================================================
    簡易Vコンテ
@@ -2118,6 +2419,8 @@ document.addEventListener('drop', e => {
 window.addEventListener('resize', applyZoom);
 
 restoreSettings();
+syncZoomSelect();
+setDocName('');
 /* 保存ダイアログに対応していないブラウザでは選択肢を伏せる */
 if(typeof window.showSaveFilePicker !== 'function'){
   S.saveTo = 'download';
@@ -2134,6 +2437,61 @@ if(!S.date){
 }
 render();
 </script>
+<dialog class="help" id="helpDlg">
+  <div class="help-body">
+    <h2>使い方</h2>
+
+    <h3>シートを組む</h3>
+    <ul>
+      <li>「画像を追加」かドラッグ＆ドロップで JPG・PNG を読み込みます。ファイル名順に並びます</li>
+      <li>「黒ベタ」「白ベタ」で、画像のないコマを足せます</li>
+      <li>画像をつまんで別のコマに落とすと順番が入れ替わります。右上の × で削除します</li>
+      <li>列数は「自動」で紙が一番埋まる数になります。スライダーで1〜12列を指定することもできます</li>
+    </ul>
+
+    <h3>カットNo.と time</h3>
+    <ul>
+      <li>time は秒とフレームに分けて記入します。フレーム欄に 36 と打つと、24fps なら 1+12 に直ります</li>
+      <li>フレームレートを変えても、各カットの長さ（フレーム数）は保たれます</li>
+      <li>「No.振り直し」は通し番号を付け直します。末尾の _1、_2 のような枝番は残ります</li>
+    </ul>
+
+    <h3>カラースクリプト</h3>
+    <ul>
+      <li>モードを切り替えると、説明欄の代わりに感情の折れ線グラフが出ます</li>
+      <li>感情％は各コマ右上で選びます。置き方は中央1点・両端2点・3点から選べます</li>
+      <li>グラフの点のそばをクリックすると備考を書き込めます</li>
+    </ul>
+
+    <h3>表示の拡大・縮小</h3>
+    <ul>
+      <li>iPad では、用紙の上を2本指でピンチすると用紙だけが拡大・縮小します。2本指で動かすとスクロールします</li>
+      <li>Mac ではトラックパッドのピンチ、または <kbd>Ctrl</kbd>＋スクロールで同じ操作ができます</li>
+      <li>「表示倍率」で決まった倍率に戻せます</li>
+    </ul>
+
+    <h3>保存と開く</h3>
+    <ul>
+      <li>「保存」で、画像も含めたすべてを1つの .storyboard ファイルにまとめます。開けば画像ごと元に戻ります</li>
+      <li>一度保存したあとは、「保存」で同じファイルに上書きします。別のファイルにするときは「別名で保存」</li>
+      <li>Mac・PC の Chrome でアプリとしてインストールしていれば、.storyboard ファイルをダブルクリックで開けます</li>
+      <li>iPad では「ファイル」アプリに保存されます。開くときは「開く」から選んでください</li>
+      <li>以前の版で保存した記入内容の JSON も「開く」から読み込めます（画像は読み込み直してください）</li>
+    </ul>
+
+    <h3>書き出し</h3>
+    <ul>
+      <li>印刷／PDF、PNG（150〜600dpi）、After Effects 用の ZIP（連番画像・読み込みスクリプト・タイミング表）</li>
+      <li>「▶ Vコンテ再生」で time どおりに再生します。<kbd>Space</kbd> 再生・停止、<kbd>←</kbd><kbd>→</kbd> 1コマ、<kbd>Shift</kbd>＋<kbd>←</kbd><kbd>→</kbd> カット移動、<kbd>Esc</kbd> 閉じる</li>
+    </ul>
+  </div>
+  <div class="help-foot">
+    <span class="ver" id="helpVer"></span>
+    <button id="btnUpdate" title="公開されている最新版を読み込み直します">最新版に更新</button>
+    <button class="primary" id="helpClose">閉じる</button>
+  </div>
+</dialog>
+
 <div class="update" id="pwaUpdate">
   新しいバージョンがあります
   <button class="primary" id="pwaReload">更新する</button>
@@ -2144,6 +2502,61 @@ render();
    PWA：サービスワーカーの登録と更新のお知らせ
    file:// で開いたときは何もしない（従来どおり単体HTMLとして動く）
    ============================================================ */
+const APP_VERSION = 'v2.4';
+
+/* 読み込み直すと、保存していない画像は消える */
+function confirmReload(){
+  if(typeof items === 'undefined' || !items.length) return true;
+  return confirm('読み込み直すと、保存していない画像は消えます（記入内容は残ります）。\n' +
+                 '先に「保存」で .storyboard に保存しておくと、あとで画像ごと開けます。\n\n続けますか？');
+}
+
+/* 使い方 */
+(function(){
+  const dlg = document.getElementById('helpDlg');
+  document.getElementById('helpVer').textContent = 'ストーリーボードシート ' + APP_VERSION + ' ＋Vコンテ';
+  document.getElementById('btnHelp').onclick = () => dlg.showModal();
+  document.getElementById('helpClose').onclick = () => dlg.close();
+  dlg.addEventListener('click', e => { if(e.target === dlg) dlg.close(); });
+
+  /* 最新版に更新：公開されている最新版を確かめて読み込み直す */
+  const up = document.getElementById('btnUpdate');
+  if(!/^https?:$/.test(location.protocol)){
+    up.disabled = true;
+    up.title = 'ファイルを直接開いているときは使えません';
+  }
+  up.addEventListener('click', async () => {
+    if(!confirmReload()) return;
+    up.disabled = true; up.textContent = '確認しています…';
+    try{
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if(reg){
+        await reg.update();
+        const w = reg.waiting || reg.installing;
+        if(w){
+          await new Promise(res => {
+            if(w.state === 'installed') return res();
+            const t = setTimeout(res, 8000);
+            w.addEventListener('statechange', () => {
+              if(w.state === 'installed' || w.state === 'redundant'){ clearTimeout(t); res(); }
+            });
+          });
+          if(w.state === 'installed'){
+            w.postMessage('SKIP_WAITING');                     /* 切り替わると自動で読み込み直す */
+            setTimeout(() => location.reload(), 3000);
+            return;
+          }
+        }
+      }
+    }catch(err){}
+    try{
+      await fetch('./', {cache:'reload'});
+      await fetch('./index.html', {cache:'reload'});
+    }catch(err){}
+    location.reload();
+  });
+})();
+
 (function(){
   if(!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
   let reloading = false;
@@ -2158,7 +2571,10 @@ render();
       const show = w => {
         const bar = document.getElementById('pwaUpdate');
         bar.classList.add('on');
-        document.getElementById('pwaReload').onclick = () => w.postMessage('SKIP_WAITING');
+        document.getElementById('pwaReload').onclick = () => {
+          if(!confirmReload()) return;
+          w.postMessage('SKIP_WAITING');
+        };
       };
       if(reg.waiting && navigator.serviceWorker.controller) show(reg.waiting);
       reg.addEventListener('updatefound', () => {
