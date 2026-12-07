@@ -3,7 +3,7 @@
    アプリを更新したら VERSION を書き換えること。
    書き換えないと、利用者の端末に古いファイルが残り続けます。
    ============================================================ */
-const VERSION = 'v2.4';
+const VERSION = 'v2.5';
 const PREFIX  = 'storyboard-';          /* 同じ github.io の kouban・gantchart と混ざらないための名札 */
 const CACHE   = PREFIX + VERSION;
 

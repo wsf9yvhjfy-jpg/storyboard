@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>ストーリーボードシート v2.4 ＋Vコンテ</title>
+<title>ストーリーボードシート v2.5 ＋Vコンテ</title>
 <!-- PWA -->
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#2e3238">
@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
 /* ============================================================
-   ストーリーボードシート v2.4 ＋Vコンテ
+   ストーリーボードシート v2.5 ＋Vコンテ
    A4横のコンタクトシートを作る単体HTMLツール
    ============================================================ */
 
@@ -163,14 +163,28 @@ label.check{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointe
 }
 .frame:active{cursor:grabbing;}
 .frame img{width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none;}
-.frame .del{
-  position:absolute; top:0; right:0; z-index:3;
-  background:rgba(255,255,255,.86); border:none; color:#6b7178;
-  width:16px;height:16px;line-height:1;padding:0;font-size:13px;
-  border-radius:0 0 0 3px; cursor:pointer; opacity:0;
+.frame .tools{
+  position:absolute; top:0; right:0; z-index:3; display:flex;
+  opacity:0; transition:opacity .12s;
 }
-.cell:hover .frame .del{opacity:1;}
-.frame .del:hover{color:var(--danger);}
+.cell:hover .frame .tools,.frame .tools:focus-within{opacity:1;}
+/* iPad などマウスのない端末では常に見せる */
+@media (hover:none){ .frame .tools{opacity:.85;} }
+.frame .tools button{
+  background:rgba(255,255,255,.88); border:none; color:#5a626a;
+  height:18px; min-width:18px; padding:0 5px; font-size:11px; line-height:18px;
+  border-radius:0; cursor:pointer;
+}
+.frame .tools button:first-child{border-radius:0 0 0 3px;}
+.frame .tools button + button{border-left:1px solid rgba(0,0,0,.12);}
+.frame .tools .rep:hover{color:#1d2a31; background:#fff;}
+.frame .tools .del:hover{color:var(--danger); background:#fff;}
+.frame.drop{outline:2px solid var(--aimark); outline-offset:-2px;}
+.frame.drop::after{
+  content:'ここに落として差し替え'; position:absolute; inset:auto 0 0 0;
+  background:rgba(95,146,192,.9); color:#10161c; font-size:10px; line-height:1.8;
+  text-align:center; pointer-events:none;
+}
 
 /* 説明欄。罫線は外側の箱に1本ずつ実体として置き、中の textarea は透明にする。
    背景のグラデーションで描くと、印刷時にコマごとに出方が変わってしまう */
@@ -306,7 +320,8 @@ dialog.help::backdrop{background:rgba(0,0,0,.5);}
   .stack{padding:0;gap:0;zoom:1 !important;}
   .page{box-shadow:none;break-after:page;page-break-after:always;}
   .page:last-child{break-after:auto;page-break-after:auto;}
-  .frame .del{display:none;}
+  .frame .tools{display:none !important;}
+  .frame.drop{outline:none;}
   .vc{display:none !important;}
   .update{display:none !important;}
   dialog.help{display:none !important;}
@@ -318,7 +333,7 @@ dialog.help::backdrop{background:rgba(0,0,0,.5);}
 <body>
 
 <div class="bar">
-  <h1>ストーリーボードシート <small>v2.4 ＋Vコンテ</small></h1>
+  <h1>ストーリーボードシート <small>v2.5 ＋Vコンテ</small></h1>
   <button class="helpbtn quiet" id="btnHelp">使い方</button>
 
   <div class="grp">
@@ -499,6 +514,7 @@ dialog.help::backdrop{background:rgba(0,0,0,.5);}
       <button id="btnSaveAs">別名で保存</button>
       <button id="btnOpen" title="⌘O">開く</button>
       <input type="file" id="docFile" hidden>
+      <input type="file" id="replaceFile" accept="image/jpeg,image/png" multiple hidden>
       <span class="filename" id="docName">未保存</span>
     </div>
   </div>
@@ -685,6 +701,104 @@ async function addFiles(fileList){
   added.sort(naturalSort);
   items = items.concat(added);
   autoNumber();
+  render();
+}
+
+/* ============================================================
+   画像の差し替え
+   カットNo.・time・説明・感情％・備考はそのままに、画像だけを入れ替える。
+   直前の1回は「元に戻す」で戻せる
+   ============================================================ */
+let lastReplace = null;
+
+async function loadImageFile(f){
+  const url = await readAsDataURL(f);
+  const el = new Image();
+  const dim = await new Promise(res => {
+    el.onload = () => res({w:el.naturalWidth, h:el.naturalHeight});
+    el.onerror = () => res(null);
+    el.src = url;
+  });
+  return dim ? {url, el, w:dim.w, h:dim.h, name:f.name} : null;
+}
+
+const IMG_KEYS = ['kind', 'url', 'el', 'w', 'h', 'name', 'color'];
+const snapImage = it => Object.fromEntries(IMG_KEYS.map(k => [k, it[k]]));
+
+/* 落とした・選んだ画像を、そのカットから順に差し替える */
+async function replaceFrom(it, fileList){
+  const files = [...fileList].filter(f => /^image\/(jpeg|png)$/.test(f.type)).sort(naturalSort);
+  if(!files.length){ alert('JPG か PNG の画像を選んでください。'); return; }
+  const start = items.findIndex(x => x.id === it.id);
+  if(start < 0) return;
+
+  const targets = items.slice(start, start + files.length);
+  if(files.length > 1){
+    const last = targets[targets.length - 1];
+    const more = files.length - targets.length;
+    const msg = 'カット ' + (it.cutNo || start + 1) + ' から ' +
+      (last.cutNo || start + targets.length) + ' までの ' + targets.length + ' カットを、' +
+      'ファイル名順に差し替えます。' +
+      (more > 0 ? '\n足りない ' + more + ' 枚は末尾に新しいカットとして追加します。' : '') +
+      '\n\n続けますか？';
+    if(!confirm(msg)) return;
+  }
+
+  const undo = [];
+  const extra = [];
+  for(let i = 0; i < files.length; i++){
+    const img = await loadImageFile(files[i]);
+    if(!img) continue;
+    const t = targets[i];
+    if(t){
+      undo.push({id:t.id, prev:snapImage(t)});
+      Object.assign(t, {kind:'image', url:img.url, el:img.el, w:img.w, h:img.h, name:img.name, color:''});
+    }else{
+      const n = blankItem();
+      Object.assign(n, {url:img.url, el:img.el, w:img.w, h:img.h, name:img.name});
+      extra.push(n);
+    }
+  }
+  items = items.concat(extra);
+  autoNumber();
+  lastReplace = {undo, added:extra.map(x => x.id)};
+  render();
+  showReplaced(undo.length, extra.length, it);
+}
+
+function pickReplace(it){
+  const inp = $('replaceFile');
+  inp.onchange = e => {
+    const fs = [...e.target.files];          /* 先に取り出す。value を空にすると一覧も空になる */
+    e.target.value = '';
+    if(fs.length) replaceFrom(it, fs);
+  };
+  inp.click();
+}
+
+function showReplaced(n, added, it){
+  const st = $('status');
+  const label = n === 1 && !added ? 'カット ' + (it.cutNo || '') + ' の画像を差し替えました'
+                                  : n + ' カットの画像を差し替えました' + (added ? '（' + added + ' カット追加）' : '');
+  st.innerHTML = '';
+  const span = document.createElement('span'); span.textContent = label;
+  const btn = document.createElement('button');
+  btn.className = 'quiet'; btn.textContent = '元に戻す'; btn.style.padding = '1px 8px';
+  btn.onclick = undoReplace;
+  st.appendChild(span); st.appendChild(btn);
+  clearTimeout(showReplaced.t);
+  showReplaced.t = setTimeout(() => { if(st.contains(btn)) render(); }, 8000);
+}
+
+function undoReplace(){
+  if(!lastReplace) return;
+  lastReplace.undo.forEach(u => {
+    const t = items.find(x => x.id === u.id);
+    if(t) Object.assign(t, u.prev);
+  });
+  const added = new Set(lastReplace.added);
+  items = items.filter(x => !added.has(x.id));
+  lastReplace = null;
   render();
 }
 
@@ -986,10 +1100,37 @@ function makeCell(it, index, L, e){
     img.src = it.url; img.alt = it.name; img.draggable = false;
     frame.appendChild(img);
   }
+  /* 右上の操作：差し替え・削除 */
+  const tools = document.createElement('div');
+  tools.className = 'tools';
+  const rep = document.createElement('button');
+  rep.className = 'rep'; rep.textContent = '差し替え';
+  rep.title = 'このカットの画像を別の画像に差し替えます（カットNo.・time・説明はそのまま）';
+  rep.onclick = ev => { ev.stopPropagation(); pickReplace(it); };
   const del = document.createElement('button');
   del.className = 'del'; del.textContent = '×'; del.title = '削除';
-  del.onclick = () => { items = items.filter(x => x.id !== it.id); render(); };
-  frame.appendChild(del);
+  del.onclick = ev => { ev.stopPropagation(); items = items.filter(x => x.id !== it.id); render(); };
+  tools.appendChild(rep); tools.appendChild(del);
+  frame.appendChild(tools);
+
+  /* 画像ファイルをコマに直接落としても差し替えられる */
+  const isFileDrag = ev => [...ev.dataTransfer.types].includes('Files');
+  frame.addEventListener('dragover', ev => {
+    if(!isFileDrag(ev)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    ev.dataTransfer.dropEffect = 'copy';
+    frame.classList.add('drop');
+  });
+  frame.addEventListener('dragleave', ev => {
+    if(!frame.contains(ev.relatedTarget)) frame.classList.remove('drop');
+  });
+  frame.addEventListener('drop', ev => {
+    if(!isFileDrag(ev)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    frame.classList.remove('drop');
+    document.body.classList.remove('dropping');
+    replaceFrom(it, ev.dataTransfer.files);
+  });
   cell.appendChild(frame);
 
   /* 説明欄（カラースクリプトでは出さない） */
@@ -1694,7 +1835,7 @@ function setDocName(n){
 
 function buildDoc(){
   return {
-    format:'storyboard', formatVersion:1, app:'2.4',
+    format:'storyboard', formatVersion:1, app:'2.5',
     savedAt:new Date().toISOString(),
     settings:Object.assign({}, S),
     cuts:items.map(i => ({
@@ -2446,6 +2587,8 @@ render();
       <li>「画像を追加」かドラッグ＆ドロップで JPG・PNG を読み込みます。ファイル名順に並びます</li>
       <li>「黒ベタ」「白ベタ」で、画像のないコマを足せます</li>
       <li>画像をつまんで別のコマに落とすと順番が入れ替わります。右上の × で削除します</li>
+      <li>画像を差し替えるときは、コマ右上の「差し替え」を押すか、新しい画像ファイルをそのコマの上に落とします。カットNo.・time・説明はそのまま残ります。黒ベタ・白ベタも画像に差し替えられます</li>
+      <li>複数の画像をまとめて落とすと、そのカットから順にファイル名順で差し替えます。差し替えた直後は、ステータス行の「元に戻す」で戻せます</li>
       <li>列数は「自動」で紙が一番埋まる数になります。スライダーで1〜12列を指定することもできます</li>
     </ul>
 
@@ -2502,7 +2645,7 @@ render();
    PWA：サービスワーカーの登録と更新のお知らせ
    file:// で開いたときは何もしない（従来どおり単体HTMLとして動く）
    ============================================================ */
-const APP_VERSION = 'v2.4';
+const APP_VERSION = 'v2.5';
 
 /* 読み込み直すと、保存していない画像は消える */
 function confirmReload(){
